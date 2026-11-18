@@ -1954,7 +1954,7 @@ was queued."
 	       (get job 'name)
 	       (get job 'temp-require-file)))
     (coq-par-start-process
-     coq-dependency-analyzer
+     (coq--dependency-analyzer)
      (coq-par-coqdep-arguments (get job 'temp-require-file) (get job 'load-path))
      'coq-par-process-coqdep-result
      job
@@ -1974,9 +1974,9 @@ Lock the source file and start the coqdep background process."
 	     (get job 'name)
 	     (get job 'src-file)))
   (if coq--debug-auto-compilation
-      (message "%s: UUU start %s" (get job 'name) (cons coq-dependency-analyzer (coq-par-coqdep-arguments (get job 'src-file) (get job 'load-path)))))
+      (message "%s: UUU start %s" (get job 'name) (cons (coq--dependency-analyzer) (coq-par-coqdep-arguments (get job 'src-file) (get job 'load-path)))))
   (coq-par-start-process
-   coq-dependency-analyzer
+   (coq--dependency-analyzer)
    (coq-par-coqdep-arguments (get job 'src-file) (get job 'load-path))
    'coq-par-process-coqdep-result
    job
@@ -2003,9 +2003,9 @@ used."
 	       (get job 'name)
 	       (get job 'src-file)))
     (if coq--debug-auto-compilation
-        (message "%s: VVV start %S %S" (get job 'name) coq-compiler arguments))
+        (message "%s: VVV start %S %S" (get job 'name) (coq--compiler) arguments))
     (coq-par-start-process
-     coq-compiler
+     (coq--compiler)
      arguments
      'coq-par-coqc-continuation
      job
@@ -2026,9 +2026,9 @@ used."
          (coq-par-coqc-arguments (get job 'src-file) (get job 'load-path))))
     (nconc arguments (list "-vok"))
     (if coq--debug-auto-compilation
-        (message "%s: WWW start %S %S" (get job 'name) coq-compiler arguments))
+        (message "%s: WWW start %S %S" (get job 'name) (coq--compiler) arguments))
     (coq-par-start-process
-     coq-compiler
+     (coq--compiler)
      arguments
      'coq-par-vok-continuation
      job
@@ -2052,7 +2052,7 @@ used."
     (coq-par-start-process
      ;; in 8.9.1 and before only coqtop accepts -schedule-vio2vo
      ;; after change 103f59e only coqc accepts -schedule-vio2vo
-     (if (coq--post-v810) coq-compiler coq-prog-name)
+     (if (coq--post-v810) (coq--compiler) proof-prog-name)
      (nconc arguments (list "-schedule-vio2vo" "1" module))
      'coq-par-vio2vo-continuation
      job
