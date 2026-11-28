@@ -26,6 +26,7 @@
 (eval-when-compile (require 'cl-lib))   ;decf
 
 (require 'diff-mode)
+(require 'compile)                     ; compilation-error
 (require 'flymake)                     ; flymake-error
 
 (declare-function yas-expand-snippet "yasnippet")
@@ -361,6 +362,13 @@ See `coq-syntax-db' for DB structure."
     (((class color) (background dark)) . (:box (:line-width -1 :color "red1" :style nil) :background "red1"))
     (t . ())) ; monocolor or greyscale: no highlight
   "Face for names of cheating tactics in proof scripts."
+  :group 'proof-faces)
+
+(defface coq-error-header-face
+  '((t :inherit compilation-error))
+  "Face of the headers of the error messages in the response.
+For example \"Error:\" or \"Anomaly:\", see `coq-error-regexp'.
+Inherits from `compilation-error' by default."
   :group 'proof-faces)
 
 (defface coq-error-sentence-face
