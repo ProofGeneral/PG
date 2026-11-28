@@ -26,6 +26,8 @@
 (eval-when-compile (require 'cl-lib))   ;decf
 
 (require 'diff-mode)
+(require 'compile)                     ; compilation-error
+(require 'flymake)                     ; flymake-error
 
 (declare-function yas-expand-snippet "yasnippet")
 
@@ -362,12 +364,25 @@ See `coq-syntax-db' for DB structure."
   "Face for names of cheating tactics in proof scripts."
   :group 'proof-faces)
 
+(defface coq-error-header-face
+  '((t :inherit compilation-error))
+  "Face of the headers of the error messages in the response.
+For example \"Error:\" or \"Anomaly:\", see `coq-error-regexp'.
+Inherits from `compilation-error' by default."
+  :group 'proof-faces)
+
+(defface coq-error-sentence-face
+  '((t :inherit next-error))
+  "Face of the failed command in the script.
+Inherits from `next-error', the face of the locus of an error, by
+default: a background, which keeps the syntax highlighting."
+  :group 'proof-faces)
+
 (defface coq-error-location-face
-  '((((supports :underline (:style wave)))
-     :underline (:style wave :color "red"))
-    (t :underline t))
+  '((t :inherit flymake-error))
   "Face of the location of an error in the script.
-Added to `proof-boring-face', the face of the failed command."
+Added to `coq-error-sentence-face'.  Inherits from `flymake-error' by
+default, like the errors of other modes."
   :group 'proof-faces)
 
 (defface coq-symbol-binder-face
