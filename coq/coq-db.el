@@ -450,6 +450,11 @@ Required so that \\+`coq-symbol-binder-face' is a proper facename")
 
 (defconst coq-question-mark-face 'coq-question-mark-face)
 
+(defconst coq-error-header-face 'coq-error-header-face
+  "Expression that evaluates to a face.
+Required so that \\+`coq-error-header-face' is a proper facename in
+the font-lock keywords of the response.")
+
 
 (defface coq-diffs-added-face
   '((t . (:inherit diff-refine-added)))
