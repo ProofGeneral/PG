@@ -400,33 +400,36 @@ a comment, return nil and does not move the point."
   "Test if between point and previous command is empty.
 Comments are ignored, of course."
   (forward-comment (- (point)))
-  (unless (bobp) (forward-char -1))
-  ;; we must find a "." to be sure, because {O} {P} is allowed in definitions
-  ;; with implicits --> this function is recursive
-  (cond
-   ;; "{" can be prefixed by a goal selector (coq-8.8).
-   ((or (and (looking-at "{") (coq-looking-back-near "[0-9]+\\s-*:\\s-*" t))
-        (and (looking-at ":\\s-*{") (coq-looking-back-near "[0-9]+\\s-*" t))
-        (and (looking-at ":\\s-*{") (coq-looking-back-near "\[[^]]+\]\\s-*" t))
-        (and (looking-at "[0-9]+:\\s-*{") nil t))
-    (goto-char (match-beginning 0))     ; swallow goal selector
-    (coq-empty-command-p))
-   ;; other bulleting syntax
-   ((looking-at "{\\|}\\|-\\|\\+\\|\\*") (coq-empty-command-p))
-   ;; vernacular controls Time, Fail, Redirect, Timeout
-   ((or (and (looking-at "e\\>") (coq-looking-back "\\<Tim" (- (point) 3)))
-        (and (looking-at "l\\>") (coq-looking-back "\\<Fai" (- (point) 3)))
-        (and (looking-at "\"")
-             (coq-looking-back-near "\\<Redirect\\s-+\"[^\"]+"))
-        (and (looking-at "[[:digit:]]\\_>")
-             (coq-looking-back-near "\\<Timeout\\s-+[[:digit:]]*")))
-    (goto-char (match-beginning 0))
-    (coq-empty-command-p))
-   ;; not a bullet, we found something else, it should be either a
-   ;; dot or the beginning of the file, otherwise we are in the
-   ;; middle of a command
-   (t (looking-at "\\.\\|\\`"))
-   ))
+  (if (bobp)
+      ;; only comments and bullets before: stop, point would not move
+      ;; back any more and a bullet here would recur forever
+      t
+    (forward-char -1)
+    ;; we must find a "." to be sure, because {O} {P} is allowed in
+    ;; definitions with implicits --> this function is recursive
+    (cond
+     ;; "{" can be prefixed by a goal selector (coq-8.8).
+     ((or (and (looking-at "{") (coq-looking-back-near "[0-9]+\\s-*:\\s-*" t))
+          (and (looking-at ":\\s-*{") (coq-looking-back-near "[0-9]+\\s-*" t))
+          (and (looking-at ":\\s-*{") (coq-looking-back-near "\[[^]]+\]\\s-*" t))
+          (and (looking-at "[0-9]+:\\s-*{") nil t))
+      (goto-char (match-beginning 0))   ; swallow goal selector
+      (coq-empty-command-p))
+     ;; other bulleting syntax
+     ((looking-at "{\\|}\\|-\\|\\+\\|\\*") (coq-empty-command-p))
+     ;; vernacular controls Time, Fail, Redirect, Timeout
+     ((or (and (looking-at "e\\>") (coq-looking-back "\\<Tim" (- (point) 3)))
+          (and (looking-at "l\\>") (coq-looking-back "\\<Fai" (- (point) 3)))
+          (and (looking-at "\"")
+               (coq-looking-back-near "\\<Redirect\\s-+\"[^\"]+"))
+          (and (looking-at "[[:digit:]]\\_>")
+               (coq-looking-back-near "\\<Timeout\\s-+[[:digit:]]*")))
+      (goto-char (match-beginning 0))
+      (coq-empty-command-p))
+     ;; not a bullet, we found something else, it should be either a
+     ;; dot or the beginning of the file, otherwise we are in the
+     ;; middle of a command
+     (t (looking-at "\\.\\|\\`")))))
 
 
 ;; Strictly speaking lp:{{ could be a goal selector?
