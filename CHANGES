@@ -209,6 +209,15 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
           (setq coq-yasnippet-use-default-templates nil)
     - To out out from yasnippet with proofgeneral:
           (setq coq-use-yasnippet nil)
+*** coq-prog-name, coq-compiler, coq-dependency-analyzer are now pure
+    user options, nil by default.
+    nil means that Proof General detects the program each time Coq
+    starts. This allows, for example, the current opam switch be used.
+    Any other value is used as is, and Proof General will never touch
+    these options anymore. As such, Lisp codes should not read these
+    variables directly; `proof-prog-name' contains the Coq toplevel in
+    use, and the `coq--compiler' and `coq--dependency-analyzer'
+    functions return the coqc and coqdep commands, respectively.
 
 * Changes of Proof General 4.5 from Proof General 4.4
 

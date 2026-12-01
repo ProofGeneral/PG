@@ -9,9 +9,9 @@
 ;; Test the priority of the file variables (and directory variables)
 ;; over the project file (_CoqProject, _RocqProject) for
 ;; `coq-load-path' and `coq-prog-args', and the choice of the Coq
-;; program by `coq-pg-detect-programs', run just before starting Coq:
-;; detected by default, kept when customized or asked.  Coq is not
-;; started.
+;; programs by `coq-pg-detect-programs', run just before starting Coq:
+;; detected when the options are nil, otherwise kept, and never
+;; changed by Proof General (#869).  Coq is not started.
 
 ;;; Code:
 
@@ -25,11 +25,15 @@
 (defvar coq-prog-name)
 (defvar coq-compiler)
 (defvar coq-dependency-analyzer)
+(defvar coq--detected-compiler)
+(defvar coq--detected-dependency-analyzer)
 (defvar proof-prog-name)
 (defvar proof-prog-name-ask)
 
 (declare-function coq-pg-detect-programs "coq")
 (declare-function coq-autodetect-progname "coq-mode")
+(declare-function coq--compiler "coq-system")
+(declare-function coq--dependency-analyzer "coq-system")
 
 
 ;;; utility functions
@@ -74,8 +78,26 @@ the directory of the file in BODY."
          (proof-prog-name-ask proof-prog-name-ask)
          (coq-compiler coq-compiler)
          (coq-dependency-analyzer coq-dependency-analyzer)
+         (coq--detected-compiler coq--detected-compiler)
+         (coq--detected-dependency-analyzer coq--detected-dependency-analyzer)
          (coq-prog-name coq-prog-name))
      ,@body))
+
+(defmacro coq-test-file-variables-with-progs (&rest body)
+  "Run BODY with fake coqtop, coqc and coqdep in a temporary directory.
+They do not obey the Rocq command line interface.  In BODY, `progdir'
+is bound to their directory, which is not in `exec-path'."
+  (declare (indent 0) (debug t))
+  `(let ((progdir (file-name-as-directory (make-temp-file "progdir" t))))
+     (unwind-protect
+         (progn
+           (dolist (prog '("coqtop" "coqc" "coqdep"))
+             (let ((file (expand-file-name prog progdir)))
+               (with-temp-file file
+                 (insert "#!/bin/sh\nexit 0\n"))
+               (set-file-modes file #o755)))
+           ,@body)
+       (delete-directory progdir t))))
 
 (defconst coq-test-file-variables-project
   "-R theories Foo\n-arg -w -arg all\n"
@@ -119,23 +141,27 @@ the directory of the file in BODY."
                    `((rec ,(expand-file-name "theories" dir) "Foo"))))))
 
 (ert-deftest coq-test-file-variables-prog-name-detected ()
-  "By default, the Coq program is detected just before starting Coq."
+  "By default, the Coq program is detected just before starting Coq.
+`coq-prog-name' is left nil."
   (coq-test-file-variables-with-file nil nil
     (coq-test-file-variables-detect
+      (setq coq-prog-name nil)
       (setq proof-prog-name "not-a-coq-program")
       (coq-pg-detect-programs)
       (should (equal proof-prog-name (coq-autodetect-progname)))
-      (should (equal coq-prog-name proof-prog-name)))))
+      (should-not coq-prog-name))))
 
 (ert-deftest coq-test-file-variables-prog-name-asked ()
-  "The Coq program given by the user with `proof-prog-name-ask' is kept."
+  "The Coq program given by the user with `proof-prog-name-ask' is kept.
+It is used for this session only: `coq-prog-name' is left nil."
   (coq-test-file-variables-with-file nil nil
     (coq-test-file-variables-detect
+      (setq coq-prog-name nil)
       (setq proof-prog-name-ask t)
       (setq proof-prog-name "/asked/rocq")
       (coq-pg-detect-programs)
       (should (equal proof-prog-name "/asked/rocq"))
-      (should (equal coq-prog-name "/asked/rocq")))))
+      (should-not coq-prog-name))))
 
 (ert-deftest coq-test-file-variables-prog-name-customized ()
   "A customized Coq program is kept."
@@ -144,30 +170,57 @@ the directory of the file in BODY."
       (let ((customized (get 'coq-prog-name 'customized-value)))
         (unwind-protect
             (progn
+              ;; like `customize-set-variable', without saving
               (put 'coq-prog-name 'customized-value '("/customized/rocq"))
-              (setq proof-prog-name "/customized/rocq")
+              (setq coq-prog-name "/customized/rocq")
               (coq-pg-detect-programs)
-              (should (equal proof-prog-name "/customized/rocq")))
+              (should (equal proof-prog-name "/customized/rocq"))
+              (should (equal coq-prog-name "/customized/rocq")))
           (put 'coq-prog-name 'customized-value customized))))))
+
+(ert-deftest coq-test-file-variables-prog-name-setq ()
+  "A Coq program set with `setq' is kept and not overwritten (#869).
+It is set after the file was opened, when `coq-pg-setup' had already
+set `proof-prog-name'."
+  (coq-test-file-variables-with-file nil nil
+    (coq-test-file-variables-detect
+      (setq coq-prog-name "/setq/coqtop")
+      (coq-pg-detect-programs)
+      (should (equal proof-prog-name "/setq/coqtop"))
+      (should (equal coq-prog-name "/setq/coqtop")))))
 
 (ert-deftest coq-test-file-variables-prog-name-local ()
   "The Coq program and the compilers given by file variables are kept."
-  (let* ((progdir (file-name-as-directory (make-temp-file "progdir" t)))
-         (prog (expand-file-name "rocq" progdir)))
-    (unwind-protect
-        (progn
-          (make-symbolic-link (executable-find (coq-autodetect-progname)) prog)
-          (coq-test-file-variables-with-file nil
-              (list (format "coq-prog-name: %S" prog)
-                    "coq-compiler: \"/local/coqc\""
-                    "coq-dependency-analyzer: \"/local/coqdep\"")
-            (coq-test-file-variables-detect
-              (coq-pg-detect-programs)
-              (should (equal proof-prog-name prog))
-              (should (equal coq-prog-name prog))
-              (should (equal coq-compiler "/local/coqc"))
-              (should (equal coq-dependency-analyzer "/local/coqdep")))))
-      (delete-directory progdir t))))
+  (coq-test-file-variables-with-progs
+    (let ((prog (expand-file-name "coqtop" progdir)))
+      (coq-test-file-variables-with-file nil
+          (list (format "coq-prog-name: %S" prog)
+                "coq-compiler: \"/local/coqc\""
+                "coq-dependency-analyzer: \"/local/coqdep\"")
+        (coq-test-file-variables-detect
+          (coq-pg-detect-programs)
+          (should (equal proof-prog-name prog))
+          (should (equal coq-prog-name prog))
+          (should (equal coq-compiler "/local/coqc"))
+          (should (equal coq-dependency-analyzer "/local/coqdep"))
+          (should (equal (coq--compiler) "/local/coqc"))
+          (should (equal (coq--dependency-analyzer) "/local/coqdep")))))))
+
+(ert-deftest coq-test-file-variables-compilers-follow-prog-name ()
+  "Without settings, coqc and coqdep are taken next to the Coq program.
+The options themselves stay nil."
+  (coq-test-file-variables-with-progs
+    (coq-test-file-variables-with-file nil nil
+      (coq-test-file-variables-detect
+        (setq coq-prog-name (expand-file-name "coqtop" progdir))
+        (setq coq-compiler nil)
+        (setq coq-dependency-analyzer nil)
+        (coq-pg-detect-programs)
+        (should (equal (coq--compiler) (expand-file-name "coqc" progdir)))
+        (should (equal (coq--dependency-analyzer)
+                       (expand-file-name "coqdep" progdir)))
+        (should-not coq-compiler)
+        (should-not coq-dependency-analyzer)))))
 
 (provide 'coq-test-file-variables)
 

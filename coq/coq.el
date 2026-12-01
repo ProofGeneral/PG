@@ -313,42 +313,30 @@ These are appended at the end of `coq-shell-init-cmd'."
 ;; proof-prog-name-ask into account), then elaborate the
 ;; proof-prog-args. Note: we don't support proof-prog-name-guess
 (defun coq-pg-detect-programs ()
-  "Detect the Coq programs and arguments, just before starting Coq.
-In `proof-shell-before-process-hook'."
-  ;; detect executables unless explicitely set by hand,
-  ;; with proof-prog-name-ask or by customizing them. When
-  ;; the prover is set by hand, we try to find coqdep and
-  ;; coqc in the same directory
-  ;; A file variable coq-prog-name is set after coq-pg-setup copied
-  ;; coq-prog-name to proof-prog-name: copy it again, unless asked.
-  (when (and (not proof-prog-name-ask) (local-variable-p 'coq-prog-name))
-    (setq proof-prog-name coq-prog-name))
-  (if (and (or proof-prog-name-ask (coq--user-set-p 'coq-prog-name))
-           proof-prog-name)
-      ;; let us find other executables in the exact same
-      ;; place. TODO: go back to default exec-path if not found?
-      (let ((exec-path (if (file-name-directory proof-prog-name)
-                           (list (file-name-directory proof-prog-name))
-                         exec-path)))
-        (unless (coq--user-set-p 'coq-compiler)
-          (setq coq-compiler (executable-find (coq-detect-coqc))))
-        (unless (coq--user-set-p 'coq-dependency-analyzer)
-          (setq coq-dependency-analyzer (executable-find (coq-detect-coqdep)))))
-    ;; default: detect everything from the current exec-path
-    (setq proof-prog-name (coq-autodetect-progname))
-    (unless (coq--user-set-p 'coq-compiler)
-      (setq coq-compiler (coq-detect-coqc)))
-    (unless (coq--user-set-p 'coq-dependency-analyzer)
-      (setq coq-dependency-analyzer (coq-detect-coqdep))))
+  "Detect the Coq programs and arguments, just before starting Coq."
+  ;; This function is run in the script buffer context, so file-local
+  ;; and buffer-local variables should be present anyway.  Either way,
+  ;; treat non-nil `coq-prog-name' value as the user's attempt to over-
+  ;; ride PG's detection mechanism.
+  (unless proof-prog-name-ask
+    ;; Unless instructed to ask, prioritize what is set in `coq-prog-name'.
+    (setq proof-prog-name (or coq-prog-name (coq-autodetect-progname))))
+  ;; coqc and coqdep are assumed to be in the same directory where
+  ;; `proof-prog-name' exists.  If that value contains a full path, try
+  ;; looking at the same directory.  If not found, it will default to
+  ;; searching `exec-path' anyway.
+  (let ((dir (and proof-prog-name (file-name-directory proof-prog-name))))
+    (if dir
+        (let ((exec-path (list dir)))
+          (setq coq--detected-compiler (executable-find (coq-detect-coqc)))
+          (setq coq--detected-dependency-analyzer (executable-find (coq-detect-coqdep))))
+      (setq coq--detected-compiler (executable-find (coq-detect-coqc)))
+      (setq coq--detected-dependency-analyzer (executable-find (coq-detect-coqdep)))))
   (when coq-debug
     (message "coq-proof-prog-name: %S" proof-prog-name)
-    (message "coq-dependency-analyzer: %S"  coq-dependency-analyzer)
-    (message "coq-compiler: %S"  coq-compiler))
-  ;; in principe coq-prog-name is only used to set up
-  ;; proof-prog-name, but it may sometimes be used by itself
-  ;; so let us sync them
-  (setq coq-prog-name proof-prog-name)
-  ;; now elaborate args
+    (message "coq-dependency-analyzer: %S" (coq--dependency-analyzer))
+    (message "coq-compiler: %S" (coq--compiler)))
+  ;; Elaborate args.
   (setq coq-prog-args (coq-prog-args)))
 
 (add-hook 'proof-shell-before-process-hook #'coq-pg-detect-programs)
@@ -1354,7 +1342,7 @@ backends call them."
 
   (setq proof-assistant-home-page coq-www-home-page)
 
-  (setq proof-prog-name coq-prog-name)
+  (setq proof-prog-name (or coq-prog-name (coq-autodetect-progname)))
   (setq proof-prog-name-guess t)
 
   ;; We manage file saveing via coq-compile-auto-save and for coq

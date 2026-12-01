@@ -59,8 +59,8 @@
 (defun coq-autodetect-progname ()
   (coq-detect-prog-gen "rocq" "coqtop"))
 
-(defcustom coq-prog-name (coq-autodetect-progname)
-  "Name of program to run as Coq.
+(defcustom coq-prog-name nil
+  "Name of program to run as Coq, or nil to autodetect.
 On Windows with latest Coq package you might need something like:
    C:/Program Files/Coq/bin/coqtop.opt.exe
 instead of just \"coqtop\".
@@ -68,7 +68,8 @@ This must be a single program name with no arguments.  See option
 `coq-prog-args' to manually adjust the arguments to the Coq process.
 See also `coq-prog-env' to adjust the environment.
 With then 2025 new CLI \\+`rocq', this command only return \\+`rocq'."
-  :type 'string
+  :type '(choice (const :tag "Detect automatically" nil)
+                 (string :tag "Program name or path"))
   :group 'coq
   :group 'coq-mode)
 
@@ -77,7 +78,7 @@ With then 2025 new CLI \\+`rocq', this command only return \\+`rocq'."
 	  (if (file-accessible-directory-p default-directory)
 	      default-directory
 	    "/")))
-    (or (ignore-errors (car (process-lines coq-prog-name "-where")))
+    (or (ignore-errors (car (process-lines (or coq-prog-name (coq-autodetect-progname)) "-where")))
 	"/usr/local/lib/coq")))
 
 (defconst coq-library-directory (get-coq-library-directory) ;; FIXME Should be refreshed more often

@@ -81,26 +81,57 @@ is cached for the command, the remote host of `default-directory' and
         (error nil)))))
 
 (defun coq-detect-coqdep ()
+  "Detect coqdep program to use."
   (if (coq-detect-rocq-cli) (coq-detect-prog-gen "rocq")
     (coq-detect-prog-gen "coqdep")))
-(defun coq-detect-coqc ()
-  (if (coq-detect-rocq-cli) (coq-detect-prog-gen "rocq")
-    (coq-detect-prog-gen "coqc")))
 
 ;; We return the executable coqtop or rocq. But not the rocq option
 ;; (dep, c, top)) triggering the particular tool.
-(defcustom coq-dependency-analyzer (coq-detect-coqdep)
-  "Command to invoke coqdep."
-  :type 'string
+(defcustom coq-dependency-analyzer nil
+  "Command to invoke coqdep, or nil to detect when Coq starts.
+When nil, coqdep or rocq is searched next to the program in
+`proof-prog-name' if it has a directory, otherwise in `exec-path'.  Lisp
+codes should call `coq--dependency-analyzer' function to get the command
+to run."
+  :type '(choice (const :tag "Detect automatically" nil)
+                 (string :tag "Program name or path"))
   :safe 'stringp
   :group 'coq)
 
-(defcustom coq-compiler (coq-detect-coqc)
-   ;FIXME
-  "Command to invoke the Coq compiler."
-  :type 'string
+(defvar coq--detected-dependency-analyzer nil
+  "The coqdep command detected when Coq was last started.
+This value is set and managed by `coq-pg-detect-programs'.")
+
+(defun coq--dependency-analyzer ()
+  "Return the coqdep command to run."
+  (or coq-dependency-analyzer           ; user-set value
+      coq--detected-dependency-analyzer ; `coq-pg-detect-programs'-set value
+      (coq-detect-coqdep)))             ; fallback value
+
+(defun coq-detect-coqc ()
+  "Detect coqc program to use."
+  (if (coq-detect-rocq-cli) (coq-detect-prog-gen "rocq")
+    (coq-detect-prog-gen "coqc")))
+
+(defcustom coq-compiler nil
+  "Command to invoke the Coq compiler, or nil to detect when Coq starts.
+When nil, coqc or rocq is searched next to the program in
+`proof-prog-name' if it has a directory, otherwise in `exec-path'.  Lisp
+codes should call `coq--compiler' function to get the command to run."
+  :type '(choice (const :tag "Detect automatically" nil)
+                 (string :tag "Program name or path"))
   :safe 'stringp
   :group 'coq)
+
+(defvar coq--detected-compiler nil
+  "The coqc command detected when Coq was last started.
+This value is set and managed by `coq-pg-detect-programs'.")
+
+(defun coq--compiler ()
+  "Return the coqc program to use."
+  (or coq-compiler
+      coq--detected-compiler
+      (coq-detect-coqc)))
 
 (defcustom coq-pinned-version nil
   "Manual Coq version override (rarely needed).
@@ -353,13 +384,6 @@ LOADPATH, CURRENT-DIRECTORY, PRE-V85: see `coq-coqc-prog-args'."
   (coq-autodetect-version)
   (coq-autodetect-help)
   (coq-coqtop-prog-args coq-load-path))
-
-(defun coq--user-set-p (symbol)
-  "Return non-nil if the user set option SYMBOL.
-With customize, or with a file or directory variable in the current
-buffer."
-  (or (local-variable-p symbol)
-      (get symbol 'saved-value) (get symbol 'customized-value)))
 
 ;; smie's parenthesis blinking is too slow, let us have the default one back
 (add-hook 'coq-mode-hook

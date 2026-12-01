@@ -36,7 +36,7 @@
 
 ;;; Define the tests
 
-(defvar cct-coqdep-error-prefix "^coqdep \\|^rocq dep ")
+(defvar cct-coqdep-error-prefix "^\\(?:\\S-*/\\)?coqdep \\|^\\(?:\\S-*/\\)?rocq dep ")
 
 (ert-deftest cct-coqdep-fail-on-require ()
   "coqdep error on missing library in a require command is detected."

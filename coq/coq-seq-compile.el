@@ -76,7 +76,8 @@ LIB-SRC-FILE should be an absolute file name.  If it is, the
 dependencies are absolute too and the simplified treatment of
 `coq-load-path-include-current' in `coq-include-options' won't
 break."
-  (let ((coqdep-arguments
+  (let ((coqdep (coq--dependency-analyzer)) ; before leaving this buffer
+        (coqdep-arguments
          ;; FIXME should this use coq-coqdep-prog-args?
          (nconc (coq-include-options coq-load-path (file-name-directory lib-src-file) (coq--pre-v85))
 		(list lib-src-file)))
@@ -86,7 +87,7 @@ break."
     (with-temp-buffer
       (setq coqdep-status
             (apply #'call-process
-                   coq-dependency-analyzer nil (current-buffer) nil
+                   coqdep nil (current-buffer) nil
                    coqdep-arguments))
       (setq coqdep-output (buffer-string)))
     (when coq--debug-auto-compilation
@@ -95,7 +96,7 @@ break."
     (if (or
          (not (eq coqdep-status 0))
          (string-match coq-coqdep-error-regexp coqdep-output))
-        (let* ((this-command (cons coq-dependency-analyzer coqdep-arguments))
+        (let* ((this-command (cons coqdep coqdep-arguments))
                (full-command (if command-intro
                                  (cons command-intro this-command)
                                this-command)))
@@ -115,18 +116,19 @@ break."
   "Recompile Coq library SRC-FILE.
 Display errors in buffer `coq--compile-response-buffer'."
   (message "Recompile %s" src-file)
-  (let ((coqc-arguments
+  (let ((coqc (coq--compiler))
+        (coqc-arguments
          (nconc
           (coq-coqc-prog-args coq-load-path (file-name-directory src-file) (coq--pre-v85))
 	  (list src-file)))
         coqc-status)
     (coq-init-compile-response-buffer
-     (mapconcat #'identity (cons coq-compiler coqc-arguments) " "))
+     (mapconcat #'identity (cons coqc coqc-arguments) " "))
     (when coq--debug-auto-compilation
       (message "call coqc arg list: %s" coqc-arguments))
     (setq coqc-status
           (apply #'call-process
-                 coq-compiler nil coq--compile-response-buffer t coqc-arguments))
+                 coqc nil coq--compile-response-buffer t coqc-arguments))
     (when coq--debug-auto-compilation
       (message "compilation %s exited with %s, output |%s|"
 	       src-file coqc-status
