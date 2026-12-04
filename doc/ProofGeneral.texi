@@ -4336,12 +4336,14 @@ trick is applicable to other provers.
 
 @b{Remark 2:} For Coq specifically, there is a recommended other way of
 configuring Coq command-line options: project files (@ref{Using the Coq
-project file}). However file variables are useful to set a specific
-@code{coqtop} executable, or for defining file-specific command-line
-options. Actually, since project files are intended to be included in
-the distribution of a library (and included in its repository), the file
-variables can be used to set non versioned options like
-@code{coq-prog-name}.
+project file}). However file variables are useful for defining
+file-specific command-line options, like the load path of a file
+without project file: the menu entry @samp{Coq -> COQ PROG (ARGS) -> Set
+Coq Args for this File} (command @code{coq-ask-insert-coq-args}) asks
+them and writes them in file variables, unless a project file gives
+them.  File variables are versioned with the file: the Rocq executable
+is better chosen with the menu @samp{Rocq Version} and kept in the
+personal file @file{.dir-locals-2.el} (@pxref{Choosing Rocq}).
 
 @b{Remark 3:} For obvious security reasons, when emacs reads file
 variables, it asks for permission to the user before applying the
@@ -4351,23 +4353,23 @@ hand.
 
 Let us take a concrete example: suppose the makefile for @file{foo.v} is
 located in directory @file{.../dir/}, you need the right compile command
-in the @code{compile-command} emacs variable. Moreover suppose that you
-want @code{coqtop} to be found in a non standard directory. To put these
-values in file variables, here is what you should put at the end of
-@file{foo.v}:
+in the @code{compile-command} emacs variable. Moreover suppose that
+@file{foo.v} needs the library of @file{.../dir/theories/}, with the
+logical name @code{Theories}. To put these values in file variables, here
+is what you should put at the end of @file{foo.v}:
 
 @lisp
 (* 
 *** Local Variables: ***
-*** coq-prog-name: "../../coqsrc/bin/coqtop" ***
+*** coq-load-path: (("../theories" "Theories")) ***
 *** compile-command: "make -C .. -k bar/foo.vo" ***
 *** End:***
 *)
 @end lisp
 
 And then the right call to make will be done if you use the @kbd{M-x
-compile} command, and the correct @code{coqtop} will be called by
-ProofGeneral. Note that the lines are commented in order to be ignored
+compile} command, and Rocq will find the library of
+@file{.../dir/theories/}. Note that the lines are commented in order to be ignored
 by the proof assistant. It is possible to use this mechanism for all
 variables, @pxref{File Variables,,,emacs}.
 
@@ -4379,8 +4381,7 @@ One can also specify file variables on a per directory basis,
 as above for all the files of a directory by storing
 
 @lisp
-((coq-mode . ((coq-prog-name . "/home/xxx/yyy/coqsrc/bin/coqtop")
-              (compile-command . "make -C .. -k"))))
+((coq-mode . ((compile-command . "make -C .. -k"))))
 @end lisp
 
 into the file @code{.dir-locals.el} in one of the parent directories.

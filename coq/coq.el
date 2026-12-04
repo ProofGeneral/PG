@@ -199,14 +199,16 @@
     ""
     ("COQ PROG (ARGS)"
      ,@coq-project-menu-entries
-     ["Set Coq Prog *persistently*" coq-ask-insert-coq-prog-name t]
+     ["Set Coq Args for this File" coq-ask-insert-coq-args
+      :help "Options of Rocq in file variables, unless a project file \
+gives them"]
      ["help" coq-local-vars-list-show-doc t]
      ["Compile" coq-Compile t])
     ("Rocq Version" :filter coq-rocq-menu
      :help "The Rocq checking the files of the project, for this session"))))
 
 (setq-default coq-help-menu-entries
-  '(["help on setting prog name persistently for a file"
+  '(["help on setting the options of Rocq for a file"
      coq-local-vars-list-show-doc t]))
 
 (setq-default coq-other-buffers-menu-entries coq-menu-common-entries)

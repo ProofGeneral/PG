@@ -65,6 +65,14 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
     file .dir-locals-2.el of the project, not to be versioned.  For
     a remote file (TRAMP), the installations are those of its host.  See
     "Choosing Rocq" in the manual.
+*** The menu entry Coq -> COQ PROG (ARGS) -> "Set Coq Prog
+    *persistently*" is replaced by "Set Coq Args for this File"
+    (command `coq-ask-insert-coq-args'): it asks the load path and the
+    other options of Rocq and writes them in file variables, but no
+    longer the Rocq program, chosen in the menu Rocq Version instead,
+    since file variables are versioned with the file.  For a file with
+    a project file (_CoqProject), it offers to open it instead.
+    `coq-ask-insert-coq-prog-name' is obsolete.
 *** The failed command and the location of the error in the script
     have their own faces: `coq-error-sentence-face', which inherits
     from `next-error', instead of `proof-boring-face', and

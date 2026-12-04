@@ -19,6 +19,7 @@
 (proof-ready-for-assistant 'coq)
 
 (require 'ert)
+(require 'cl-lib)
 
 (defvar coq-load-path)
 (defvar coq-prog-args)
@@ -31,6 +32,7 @@
 (defvar proof-prog-name-ask)
 
 (declare-function coq-pg-detect-programs "coq")
+(declare-function coq-ask-insert-coq-args "coq-project")
 (declare-function coq-autodetect-progname "coq-mode")
 (declare-function coq--compiler "coq-system")
 (declare-function coq--dependency-analyzer "coq-system")
@@ -221,6 +223,68 @@ The options themselves stay nil."
                        (expand-file-name "coqdep" progdir)))
         (should-not coq-compiler)
         (should-not coq-dependency-analyzer)))))
+
+;;; setting the options in file variables
+
+(ert-deftest coq-test-file-variables-ask-args ()
+  "`coq-ask-insert-coq-args' writes the options in file variables.
+Not the Rocq program.  Asked again, the previous ones are proposed, and
+those emptied are removed."
+  (coq-test-file-variables-with-file nil nil
+    (let ((asked nil))
+      (cl-letf (((symbol-function 'coq-ask-load-path)
+                 (lambda (&optional old)
+                   (push old asked)
+                   '(("lib" "Bar"))))
+                ((symbol-function 'read-string)
+                 (lambda (_prompt &optional initial &rest _)
+                   (push initial asked)
+                   "-w all")))
+        (coq-ask-insert-coq-args))
+      (should (equal asked '("" nil)))
+      (should (equal coq-load-path '(("lib" "Bar"))))
+      (should (equal coq-prog-args '("-w" "all")))
+      (should (string-match-p "coq-load-path: ((\"lib\" \"Bar\"))"
+                              (buffer-string)))
+      (should (string-match-p "coq-prog-args: (\"-w\" \"all\")"
+                              (buffer-string)))
+      (should-not (string-match-p "coq-prog-name" (buffer-string)))
+      (setq asked nil)
+      (cl-letf (((symbol-function 'coq-ask-load-path)
+                 (lambda (&optional old)
+                   (push old asked)
+                   nil))
+                ((symbol-function 'read-string)
+                 (lambda (_prompt &optional initial &rest _)
+                   (push initial asked)
+                   "")))
+        (coq-ask-insert-coq-args))
+      (should (equal asked '("-w all" (("lib" "Bar")))))
+      (should-not coq-load-path)
+      (should-not coq-prog-args)
+      (should-not (string-match-p "coq-load-path\\|coq-prog-args"
+                                  (buffer-string))))))
+
+(ert-deftest coq-test-file-variables-ask-args-project-file ()
+  "`coq-ask-insert-coq-args' asks nothing for a file with a project file.
+It offers to open the project file instead."
+  (coq-test-file-variables-with-file coq-test-file-variables-project nil
+    (let ((text (buffer-string)))
+      (cl-letf (((symbol-function 'coq-ask-load-path)
+                 (lambda (&rest _) (error "Asked")))
+                ((symbol-function 'read-string)
+                 (lambda (&rest _) (error "Asked")))
+                ((symbol-function 'y-or-n-p) #'ignore))
+        (coq-ask-insert-coq-args))
+      (should (equal (buffer-string) text))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+        (let ((project (save-window-excursion
+                         (coq-ask-insert-coq-args)
+                         (current-buffer))))
+          (unwind-protect
+              (should (equal (buffer-file-name project)
+                             (expand-file-name "_RocqProject" dir)))
+            (kill-buffer project)))))))
 
 (provide 'coq-test-file-variables)
 

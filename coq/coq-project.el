@@ -306,18 +306,29 @@ configuration of the user is not a project."
                root)
         root))))
 
-(defun coq-project-root (&optional dir)
-  "Root directory of the project of the files of DIR, or nil.
-DIR defaults to `default-directory'.  The directory of the dominating
-Coq project file (_CoqProject), if any and `coq-use-project-file' is
-non-nil, or else the root of the version control repository of DIR,
-see `coq-project--vc-root'.  As a directory name."
+(defun coq-project-file (&optional dir)
+  "The dominating Coq project file (_CoqProject) of DIR, or nil.
+DIR defaults to `default-directory'.  Nil if `coq-use-project-file' is
+nil.  An absolute file name, see `coq-project-filename'."
   (let* ((dir (or dir default-directory))
          (root (and coq-use-project-file
                     (locate-dominating-file
                      dir (lambda (d) (funcall coq-project-filename d))))))
-    (if root
-        (file-name-as-directory (expand-file-name root))
+    (and root
+         (expand-file-name (funcall coq-project-filename root)
+                           (expand-file-name root)))))
+
+(defun coq-project-root (&optional dir)
+  "Root directory of the project of the files of DIR, or nil.
+DIR defaults to `default-directory'.  The directory of the dominating
+Coq project file (_CoqProject), if any and `coq-use-project-file' is
+non-nil, see `coq-project-file', or else the root of the version
+control repository of DIR, see `coq-project--vc-root'.  As a directory
+name."
+  (let* ((dir (or dir default-directory))
+         (file (coq-project-file dir)))
+    (if file
+        (file-name-directory file)
       (coq-project--vc-root dir))))
 
 (defun coq-project-id ()
@@ -569,10 +580,15 @@ end of the file.
 
 We provide the following feature to help you:
 
-\\[coq-ask-insert-coq-prog-name] builds a standard file variable
-list for a Coq file by asking you some questions.  It is
-accessible in the menu
-`Coq' -> `COQ PROG (ARGS)' -> `Set coq prog *persistently*'.
+\\[coq-ask-insert-coq-args] sets the options of Rocq in the file
+variables of a Coq file without project file by asking you the
+directories of its load path and the other options.  It is accessible
+in the menu `Coq' -> `COQ PROG (ARGS)' -> `Set Coq Args for this File'.
+
+The Rocq program is not a file variable: they are versioned with the
+file, and the Rocq installed differs from one user to the other.  It is
+chosen in the menu `Coq' -> `Rocq Version', and saved for the project
+in its personal file .dir-locals-2.el, see `coq-set-rocq'.
 
 You should be able to use this feature without reading the rest
 of this documentation, which explains how it is used for Coq.  For
@@ -664,11 +680,11 @@ will be used to suggest values to the user."
           (setq loadpath (cons olddir loadpath))))
     ;; then ask for more
     (setq option (coq-read-directory
-                  "Add directory (TAB to complete, empty to stop): -I " ""))
+                  "Add directory to the load path (TAB to complete, empty to stop): " ""))
     (while (not (string-equal option ""))
       (setq loadpath (cons option loadpath)) ;reversed
       (setq option (coq-read-directory
-                    "Add directory (TAB to complete, empty to stop): -I " "")))
+                    "Add directory to the load path (TAB to complete, empty to stop): " "")))
     (message "Note: Syntax for option \"-R physicalpath logicalpath\":\ncoq-load-path: ((\"physicalpath\" \"logicalpath\") <other paths>)")
     (reverse loadpath)))
 
@@ -690,7 +706,7 @@ will be used to suggest a value to the user."
 
 
 (defun coq-ask-insert-coq-prog-name ()
-  "Ask for and insert the local variables `coq-prog-name' and `coq-prog-args'.
+  "Ask for and insert the local variables `coq-prog-name' and `coq-load-path'.
 These variables describe the coqtop command to be launched on this file."
   (interactive)
   (let* ((oldname (local-vars-list-get-safe 'coq-prog-name))
@@ -698,6 +714,42 @@ These variables describe the coqtop command to be launched on this file."
          (progname (coq-ask-prog-name oldname))
          (loadpath (coq-ask-load-path oldpath)))
     (coq-insert-coq-prog-name progname loadpath)))
+
+(make-obsolete 'coq-ask-insert-coq-prog-name
+               "the Rocq program is chosen with `coq-set-rocq', \
+the options with `coq-ask-insert-coq-args'"
+               "4.6")
+
+(defun coq-ask-insert-coq-args ()
+  "Ask the options of Rocq for the current file, set them as file variables.
+The directories of its load path, `coq-load-path', and the other
+options, `coq-prog-args', in the local variables list at the end of the
+file, for this file only.  Not for a file with a project file
+\(_CoqProject), which gives the options of its files: offer to open it
+instead.  The Rocq program is chosen with `coq-set-rocq', not in a
+file variable, versioned with the file."
+  (interactive)
+  (let ((project-file (coq-project-file)))
+    (if project-file
+        (when (y-or-n-p (format "Coq: the options of Rocq are those of %s, \
+open it? "
+                                (abbreviate-file-name project-file)))
+          (find-file project-file))
+      (let* ((loadpath (coq-ask-load-path
+                        (local-vars-list-get-safe 'coq-load-path)))
+             (args (split-string-and-unquote
+                    (read-string
+                     "Other options of Rocq (empty for none): "
+                     (combine-and-quote-strings
+                      (local-vars-list-get-safe 'coq-prog-args))))))
+        (if loadpath
+            (add-file-local-variable 'coq-load-path loadpath)
+          (delete-file-local-variable 'coq-load-path))
+        (if args
+            (add-file-local-variable 'coq-prog-args args)
+          (delete-file-local-variable 'coq-prog-args))
+        (setq-local coq-load-path loadpath)
+        (setq-local coq-prog-args args)))))
 
 (provide 'coq-project)
 (provide 'coq-local-vars)               ; compatibility, see coq-local-vars.el
