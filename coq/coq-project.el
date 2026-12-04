@@ -285,6 +285,32 @@ ALREADYOPEN is t if buffer already existed."
 				  (find-file-noselect projectfile t t))))
 	  (list projectbuffer projectbufferalreadyopen))))))
 
+;;; The project of a buffer
+
+(defun coq-project-id ()
+  "Project of the current buffer, shared by the other files of the project.
+The directory of the dominating Coq project file (_CoqProject), if any
+and `coq-use-project-file' is non-nil, as a directory name.  Otherwise
+the file is a project of its own: its file name, or the buffer name if
+it visits no file.  Two buffers are in the same project if their
+projects are `equal'."
+  (let ((root (and coq-use-project-file
+                   (locate-dominating-file
+                    default-directory
+                    (lambda (dir) (funcall coq-project-filename dir))))))
+    (if root
+        (file-name-as-directory (expand-file-name root))
+      (or buffer-file-name (buffer-name)))))
+
+(defun coq-project-name (&optional project)
+  "Name of PROJECT in messages, by default the one of the current buffer.
+Its root directory, or the file if it is a project of its own.  See
+`coq-project-id'."
+  (let ((project (or project (coq-project-id))))
+    (if (directory-name-p project)
+        (abbreviate-file-name project)
+      (file-name-nondirectory project))))
+
 ;; The syntax of project files is that of `rocq makefile'; see "The grammar of
 ;; _RocqProject" in the Rocq reference manual and lib/coqProject_file.ml.
 

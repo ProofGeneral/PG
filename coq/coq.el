@@ -51,6 +51,7 @@
 
 (require 'proof)
 (require 'coq-system)                   ; load path, option, project file etc.
+(require 'coq-prog)                     ; choosing Rocq
 (require 'coq-syntax)                   ; font-lock, syntax categories (tactics, commands etc)
 (require 'coq-templates)                ; menu of the insertions
 (require 'coq-compile-common)           ; menu of the compilation
@@ -200,7 +201,9 @@
      ,@coq-project-menu-entries
      ["Set Coq Prog *persistently*" coq-ask-insert-coq-prog-name t]
      ["help" coq-local-vars-list-show-doc t]
-     ["Compile" coq-Compile t]))))
+     ["Compile" coq-Compile t])
+    ("Rocq Version" :filter coq-rocq-menu
+     :help "The Rocq checking the files of the project, for this session"))))
 
 (setq-default coq-help-menu-entries
   '(["help on setting prog name persistently for a file"
@@ -318,9 +321,14 @@ These are appended at the end of `coq-shell-init-cmd'."
   ;; and buffer-local variables should be present anyway.  Either way,
   ;; treat non-nil `coq-prog-name' value as the user's attempt to over-
   ;; ride PG's detection mechanism.
-  (unless proof-prog-name-ask
-    ;; Unless instructed to ask, prioritize what is set in `coq-prog-name'.
-    (setq proof-prog-name (or coq-prog-name (coq-autodetect-progname))))
+  (if proof-prog-name-ask
+      ;; the answer is the Rocq of the project for the session, like a
+      ;; choice in the menu Rocq Version
+      (coq-set-project-prog (coq-project-id) proof-prog-name)
+    ;; Unless instructed to ask, prioritize the Rocq chosen for the
+    ;; project, see `coq-set-rocq', then what is set in `coq-prog-name'.
+    (setq proof-prog-name (or (coq-project-prog) coq-prog-name
+                              (coq-autodetect-progname))))
   ;; coqc and coqdep are assumed to be in the same directory where
   ;; `proof-prog-name' exists.  If that value contains a full path, try
   ;; looking at the same directory.  If not found, it will default to
@@ -2389,6 +2397,61 @@ correct in the new scripting buffer."
     (proof-shell-exit t)))
 
 (add-hook 'proof-deactivate-scripting-hook #'coq-kill-proof-shell t)
+
+;;; Choosing Rocq, see coq-prog.el
+
+(defun coq-set-rocq (rocq)
+  "Check the files of the project of the current buffer with ROCQ.
+ROCQ is a Rocq program, rocq or coqtop: it designates an installation
+of Rocq, see `coq-prog-candidates'.  If Coq runs for a buffer of the
+project, it stops, after confirmation if the buffer goes back to its
+beginning: the next command starts ROCQ.  For this session: a
+.dir-locals.el setting `coq-prog-name' does not change, ROCQ takes
+precedence.  Interactively, ask among the candidates."
+  (interactive
+   (list (coq-prog-read (format "Rocq of %s: " (coq-project-name))
+                        (coq-prog-of-project))))
+  (let ((project (coq-project-id))
+        (script (and (proof-shell-live-buffer) proof-script-buffer)))
+    (if (coq-prog-same-p rocq (coq-prog-of-project))
+        (message "Coq: %s is already checked by %s"
+                 (coq-project-name project) (coq-prog-label rocq))
+      (when (and script
+                 (equal (with-current-buffer script (coq-project-id))
+                        project))
+        (unless (or (with-current-buffer script
+                      (proof-locked-region-empty-p))
+                    (yes-or-no-p
+                     (format "Coq: %s will go back to the beginning, \
+checked by %s.  Continue? "
+                             (buffer-name script)
+                             (coq-prog-describe (coq-prog-label rocq) rocq))))
+          (user-error "Coq: Rocq not changed"))
+        (coq-kill-proof-shell))
+      (coq-set-project-prog project rocq)
+      (message "Coq: %s is checked by %s%s"
+               (coq-project-name project)
+               (coq-prog-describe (coq-prog-label rocq) rocq)
+               (if (local-variable-p 'coq-prog-name)
+                   ", instead of its .dir-locals.el for this session"
+                 "")))))
+
+(defun coq-save-rocq ()
+  "Save the Rocq of the project of the current buffer for the next sessions.
+In the personal file .dir-locals-2.el of the project, not to be
+versioned, see `coq-prog-save'."
+  (interactive)
+  (coq-prog-save (or (coq-prog-of-project)
+                     (user-error "Coq: no Rocq found, see `coq-set-rocq'"))))
+
+(defun coq-rocq-menu (_items)
+  "Submenu choosing the Rocq of the project of the current buffer.
+A :filter of `easy-menu-define', see `coq-set-rocq'."
+  (let ((buffer (current-buffer)))
+    (coq-prog-menu-items (coq-prog-of-project)
+                         (lambda (rocq)
+                           (with-current-buffer buffer
+                             (coq-set-rocq rocq))))))
 
 (defcustom coq-kill-coq-on-opam-switch t
   "If t kill Coq when the opam switch changes (requires `opam-switch-mode').
