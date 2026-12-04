@@ -285,6 +285,58 @@ ALREADYOPEN is t if buffer already existed."
 				  (find-file-noselect projectfile t t))))
 	  (list projectbuffer projectbufferalreadyopen))))))
 
+;;; The project of a buffer
+
+;; Found from the directory of the file up to the root of the file
+;; system, never below.
+
+(defun coq-project--vc-root (dir)
+  "Root directory of the version control repository of DIR, or nil.
+Any version control system with a root, like Git or Mercurial, see
+`vc-handled-backends'; a Git submodule is a repository of its own.
+Nil if the root is the home directory or above it: a repository of the
+configuration of the user is not a project."
+  (let* ((backend (ignore-errors (vc-responsible-backend dir)))
+         (root (and backend
+                    (ignore-errors (vc-call-backend backend 'root dir)))))
+    (when root
+      (setq root (file-name-as-directory (expand-file-name root dir)))
+      (unless (file-in-directory-p
+               (expand-file-name (concat (file-remote-p root) "~/"))
+               root)
+        root))))
+
+(defun coq-project-root (&optional dir)
+  "Root directory of the project of the files of DIR, or nil.
+DIR defaults to `default-directory'.  The directory of the dominating
+Coq project file (_CoqProject), if any and `coq-use-project-file' is
+non-nil, or else the root of the version control repository of DIR,
+see `coq-project--vc-root'.  As a directory name."
+  (let* ((dir (or dir default-directory))
+         (root (and coq-use-project-file
+                    (locate-dominating-file
+                     dir (lambda (d) (funcall coq-project-filename d))))))
+    (if root
+        (file-name-as-directory (expand-file-name root))
+      (coq-project--vc-root dir))))
+
+(defun coq-project-id ()
+  "Project of the current buffer, shared by the other files of the project.
+Its root directory, see `coq-project-root'.  Otherwise the file is a
+project of its own: its file name, or the buffer name if it visits no
+file.  Two buffers are in the same project if their projects are
+`equal'."
+  (or (coq-project-root) buffer-file-name (buffer-name)))
+
+(defun coq-project-name (&optional project)
+  "Name of PROJECT in messages, by default the one of the current buffer.
+Its root directory, or the file if it is a project of its own.  See
+`coq-project-id'."
+  (let ((project (or project (coq-project-id))))
+    (if (directory-name-p project)
+        (abbreviate-file-name project)
+      (file-name-nondirectory project))))
+
 ;; The syntax of project files is that of `rocq makefile'; see "The grammar of
 ;; _RocqProject" in the Rocq reference manual and lib/coqProject_file.ml.
 
