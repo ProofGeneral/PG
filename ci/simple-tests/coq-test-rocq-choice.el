@@ -166,6 +166,42 @@ A file without project file is a project of its own."
             (should (equal (coq-project-id)
                            (expand-file-name "a.v" project)))))))))
 
+(ert-deftest coq-test-rocq-choice-project-vc ()
+  "Without project file, the project is the repository of the file.
+Of any version control system, a Git submodule is one of its own.  Not
+the home directory, and a project file comes first.  Saved there."
+  (coq-test-rocq-choice
+    (let ((git (expand-file-name "git/" dir))
+          (hg (expand-file-name "hg/" dir))
+          (home (expand-file-name "home/" dir))
+          (rocq (coq-test-rocq-choice-program (expand-file-name "a/rocq" dir)))
+          (enable-local-variables :all))
+      (dolist (d '("git/.git" "git/sub" "git/lib" "git/p" "hg/.hg"
+                   "home/.git" "home/w"))
+        (make-directory (expand-file-name d dir) t))
+      (write-region "gitdir: ../.git/modules/lib\n" nil
+                    (expand-file-name "lib/.git" git))
+      (write-region "" nil (expand-file-name "p/_CoqProject" git))
+      (should (equal (coq-project-root (expand-file-name "sub/" git)) git))
+      (should (equal (coq-project-root (expand-file-name "lib/" git))
+                     (expand-file-name "lib/" git)))
+      (should (equal (coq-project-root (expand-file-name "p/" git))
+                     (expand-file-name "p/" git)))
+      (should (equal (coq-project-root hg) hg))
+      (should-not (coq-project-root dir))
+      (let ((process-environment (cons (concat "HOME=" home)
+                                       process-environment)))
+        (should-not (coq-project-root (expand-file-name "w/" home)))
+        (coq-test-rocq-choice-visit (expand-file-name "w/b.v" home)
+          (should (equal (coq-project-id) buffer-file-name))))
+      (coq-test-rocq-choice-visit (expand-file-name "sub/a.v" git)
+        (should (equal (coq-project-id) git))
+        (should-not (coq-prog--no-save git))
+        (coq-prog-save rocq))
+      (should (file-exists-p (expand-file-name ".dir-locals-2.el" git)))
+      (coq-test-rocq-choice-visit (expand-file-name "b.v" git)
+        (should (equal coq-prog-name rocq))))))
+
 (ert-deftest coq-test-rocq-choice-set ()
   "`coq-set-rocq' chooses the Rocq of the project, before `coq-prog-name'.
 Without Coq running, nothing stops."
@@ -211,14 +247,15 @@ Without Coq running, nothing stops."
            (coq-prog--designated (list rocq other))
            (chosen nil)
            (items (cl-letf (((symbol-function 'coq-prog--opam) #'ignore))
-                    (let ((exec-path nil))
+                    (let ((exec-path nil)
+                          (default-directory dir))
                       (coq-prog-menu-items
                        rocq (lambda (program) (setq chosen program))
                        (lambda (program) (equal program rocq))))))
            (first (nth 0 items))
            (second (nth 1 items)))
       (should (= (length items) 7))
-      ;; saving the current Rocq, in a buffer of no directory
+      ;; saving the current Rocq, in a buffer of no project
       (should-not (plist-get (append (seq-drop (car (last items)) 2) nil)
                              :active))
       (should (plist-get (append (seq-drop first 2) nil) :selected))
@@ -228,8 +265,9 @@ Without Coq running, nothing stops."
       (funcall (aref first 1))
       (should (equal chosen rocq)))))
 
-;; Note: the buffer of `coq-test-rocq-choice-menu' visits no file, its
-;; project has no directory: nothing to save.
+;; Note: the buffer of `coq-test-rocq-choice-menu' visits no file and
+;; its directory is in no repository: its project has no directory,
+;; nothing to save.
 
 (defun coq-test-rocq-choice-settings (file)
   "The directory variables of FILE."

@@ -5816,7 +5816,12 @@ the one found in the @code{PATH}.
 
 The Rocq is a setting of the project: all the files under the same
 @code{_CoqProject} are checked by the same Rocq, which compiles their
-libraries; a file without project file is a project of its own.  The
+libraries.  Without project file, the project is the repository of the
+file, of any version control system with a root, like Git or Mercurial
+(a Git submodule is a repository of its own), unless it is your home
+directory or above it; without either, the file is a project of its
+own.  They are looked for in the directory of the file and its
+parents only.  The
 menu lists the Rocq of each opam switch, the one of the @code{PATH} and
 any other executable you designate, with their versions; @samp{Look
 Again for Installations} takes a new opam switch into account.  For a
@@ -5834,8 +5839,10 @@ To keep the Rocq of a project for the next sessions, @samp{Save for
 the Project (personal)} (command @code{coq-save-rocq}) sets
 @code{coq-prog-name} in the file @file{.dir-locals-2.el} of the root
 of the project (Emacs 26 or later).  Not for a file without project
-file: its directory variables would apply to every Coq file below its
-directory, create a @file{_CoqProject}, even empty, instead.  This file
+file nor repository: its directory variables would apply to every Coq
+file below its directory, create a @file{_CoqProject}, even empty,
+instead.  Saved in the root of a repository, the Rocq applies to the
+projects inside without directory variables of their own.  This file
 of directory variables is read after @file{.dir-locals.el} and is meant
 to be personal: do not version it, since the Rocq installed differs
 from one user to the other, add it to @file{.git/info/exclude} for

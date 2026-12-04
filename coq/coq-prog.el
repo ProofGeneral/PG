@@ -16,7 +16,8 @@
 ;; switches, if opam is installed, the one found in `exec-path', and
 ;; the programs designated during the session.  The Rocq is a setting
 ;; of the project, see `coq-project-id': all the files of a project
-;; are checked by the same Rocq, which compiles their libraries.  The
+;; (_CoqProject, or else repository) are checked by the same Rocq,
+;; which compiles their libraries.  The
 ;; choice holds for the session and takes precedence over
 ;; `coq-prog-name', even when set by a .dir-locals.el file, which is
 ;; neither written nor changed.  The backends choose with the commands
@@ -320,13 +321,14 @@ Meant not to be versioned, see `coq-prog-save'.  Emacs 26 or later.")
 
 (defun coq-prog--project-directory (project)
   "Root directory of PROJECT, see `coq-project-id', or nil.
-Nil for a file without project file, a project of its own."
+Nil for a file without project file nor repository, a project of its
+own."
   (and (directory-name-p project) project))
 
 (defconst coq-prog--no-project-file
-  "No project file (_CoqProject): its directory variables would apply to \
-every Coq file below"
-  "Why the Rocq of a file without project file is not saved.")
+  "No project file (_CoqProject) nor repository: its directory variables \
+would apply to every Coq file below"
+  "Why the Rocq of a file without project file nor repository is not saved.")
 
 (defconst coq-prog--no-remote-dir-locals
   "Directory variables of remote files are not read, see \
@@ -368,9 +370,9 @@ Signal a user error if FILE is not a list."
 PROJECT defaults to the one of the current buffer, see `coq-project-id'.
 Set `coq-prog-name' for `coq-mode' in the personal file of directory
 variables .dir-locals-2.el of its root directory: meant not to be
-versioned, for you only.  Not for a file without project file, a
-project of its own: the file would apply to every Coq file below its
-directory.  Emacs asks whether to apply it, since it runs a
+versioned, for you only.  Not for a file without project file nor
+repository, a project of its own: the file would apply to every Coq
+file below its directory.  Emacs asks whether to apply it, since it runs a
 program.  The other settings of the file are kept, not its comments.
 Ask confirmation if the file hides the directory variables of a parent
 directory: Emacs reads those of the closest directory only.  Not for
