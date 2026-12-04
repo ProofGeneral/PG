@@ -5829,8 +5829,10 @@ remote file (@pxref{Remote Files,,, emacs, The GNU Emacs Manual}), the
 installations are those of its host, where Coq runs.
 Choosing another Rocq stops Coq if it runs for a file of the project,
 after confirmation if the file goes back to its beginning: the next
-command starts the new Rocq.  The choice holds for the session, and a
-@file{.dir-locals.el} file is never written.  The answer to
+command starts the new Rocq.  The choice holds for all the files of the
+project, for the session: it takes precedence over @code{coq-prog-name},
+which is not changed, and a @file{.dir-locals.el} file is never
+written.  The answer to
 @code{proof-prog-name-ask} becomes the choice of the project too.
 
 @findex coq-save-rocq

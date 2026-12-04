@@ -54,10 +54,12 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
 
 ** Coq changes
 *** New menu Coq -> Rocq Version (command `coq-set-rocq') choosing
-    the Rocq of the project of the current file for the session,
-    among the opam switches, the one of the PATH and any executable:
-    all the files under the same _CoqProject, or else of the same
-    repository (Git, Mercurial...), are checked by the same Rocq.
+    the Rocq of the project of the current file, for all its files
+    and for the session, among the opam switches, the one of the PATH
+    and any executable: all the files under the same _CoqProject, or
+    else of the same repository (Git, Mercurial...), are checked by
+    the same Rocq.  It takes precedence over `coq-prog-name', which
+    is not changed.
     Its entry "Save for the Project (personal)" (command
     `coq-save-rocq') keeps it for the next sessions in the personal
     file .dir-locals-2.el of the project, not to be versioned.  For

@@ -2405,9 +2405,10 @@ correct in the new scripting buffer."
 ROCQ is a Rocq program, rocq or coqtop: it designates an installation
 of Rocq, see `coq-prog-candidates'.  If Coq runs for a buffer of the
 project, it stops, after confirmation if the buffer goes back to its
-beginning: the next command starts ROCQ.  For this session: a
-.dir-locals.el setting `coq-prog-name' does not change, ROCQ takes
-precedence.  Interactively, ask among the candidates."
+beginning: the next command starts ROCQ.  For all the files of the
+project, for this session: ROCQ takes precedence over `coq-prog-name',
+which does not change, even if set by a .dir-locals.el file.
+Interactively, ask among the candidates."
   (interactive
    (list (coq-prog-read (format "Rocq of %s: " (coq-project-name))
                         (coq-prog-of-project))))
