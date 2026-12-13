@@ -61,13 +61,14 @@
 
 (defcustom coq-prog-name nil
   "Name of program to run as Coq, or nil to autodetect.
-On Windows with latest Coq package you might need something like:
-   C:/Program Files/Coq/bin/coqtop.opt.exe
-instead of just \"coqtop\".
+On Windows with the Rocq Platform you might need something like:
+   C:/Rocq-Platform~9.0~2025.08/bin/rocq.exe
+instead of just \"rocq\".
 This must be a single program name with no arguments.  See option
 `coq-prog-args' to manually adjust the arguments to the Coq process.
 See also `coq-prog-env' to adjust the environment.
-With then 2025 new CLI \\+`rocq', this command only return \\+`rocq'."
+For the command line of Rocq (2025), the name is just \\+`rocq',
+without the subcommand \\+`top': Proof General adds it."
   :type '(choice (const :tag "Detect automatically" nil)
                  (string :tag "Program name or path"))
   :group 'coq

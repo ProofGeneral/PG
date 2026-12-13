@@ -24,6 +24,8 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'seq)
+(require 'subr-x)                       ;string-join
 (require 'coq-mode)                     ;for coq-prog-name
 (require 'coq-project)                  ;load path and project file
 

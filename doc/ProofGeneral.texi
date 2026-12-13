@@ -4336,12 +4336,14 @@ trick is applicable to other provers.
 
 @b{Remark 2:} For Coq specifically, there is a recommended other way of
 configuring Coq command-line options: project files (@ref{Using the Coq
-project file}). However file variables are useful to set a specific
-@code{coqtop} executable, or for defining file-specific command-line
-options. Actually, since project files are intended to be included in
-the distribution of a library (and included in its repository), the file
-variables can be used to set non versioned options like
-@code{coq-prog-name}.
+project file}). However file variables are useful for defining
+file-specific command-line options, like the load path of a file
+without project file: the menu entry @samp{Coq -> COQ PROG (ARGS) -> Set
+Coq Args for this File} (command @code{coq-ask-insert-coq-args}) asks
+them and writes them in file variables, unless a project file gives
+them.  File variables are versioned with the file: the Rocq executable
+is better chosen with the menu @samp{Rocq Version} and kept in the
+personal file @file{.dir-locals-2.el} (@pxref{Choosing Rocq}).
 
 @b{Remark 3:} For obvious security reasons, when emacs reads file
 variables, it asks for permission to the user before applying the
@@ -4351,23 +4353,23 @@ hand.
 
 Let us take a concrete example: suppose the makefile for @file{foo.v} is
 located in directory @file{.../dir/}, you need the right compile command
-in the @code{compile-command} emacs variable. Moreover suppose that you
-want @code{coqtop} to be found in a non standard directory. To put these
-values in file variables, here is what you should put at the end of
-@file{foo.v}:
+in the @code{compile-command} emacs variable. Moreover suppose that
+@file{foo.v} needs the library of @file{.../dir/theories/}, with the
+logical name @code{Theories}. To put these values in file variables, here
+is what you should put at the end of @file{foo.v}:
 
 @lisp
 (* 
 *** Local Variables: ***
-*** coq-prog-name: "../../coqsrc/bin/coqtop" ***
+*** coq-load-path: (("../theories" "Theories")) ***
 *** compile-command: "make -C .. -k bar/foo.vo" ***
 *** End:***
 *)
 @end lisp
 
 And then the right call to make will be done if you use the @kbd{M-x
-compile} command, and the correct @code{coqtop} will be called by
-ProofGeneral. Note that the lines are commented in order to be ignored
+compile} command, and Rocq will find the library of
+@file{.../dir/theories/}. Note that the lines are commented in order to be ignored
 by the proof assistant. It is possible to use this mechanism for all
 variables, @pxref{File Variables,,,emacs}.
 
@@ -4379,8 +4381,7 @@ One can also specify file variables on a per directory basis,
 as above for all the files of a directory by storing
 
 @lisp
-((coq-mode . ((coq-prog-name . "/home/xxx/yyy/coqsrc/bin/coqtop")
-              (compile-command . "make -C .. -k"))))
+((coq-mode . ((compile-command . "make -C .. -k"))))
 @end lisp
 
 into the file @code{.dir-locals.el} in one of the parent directories.
@@ -4472,6 +4473,7 @@ and highlight the hypotheses.
 * Showing Proof Diffs::
 * Display of the goals::
 * Folding and highlighting hypotheses::
+* Choosing Rocq::
 * Opam-switch-mode support::
 @end menu
 
@@ -5786,6 +5788,79 @@ click on its name does the same, a middle click inserts its name at
 point.  The commands are also in the menu @code{Coq -> Settings ->
 Hypotheses}.  Elsewhere than in the goals buffer, they work on the
 hypothesis named by the identifier at point.
+
+@node Choosing Rocq
+@section Choosing Rocq
+@cindex Rocq version
+@cindex Coq version
+@vindex coq-prog-name
+@vindex proof-prog-name-ask
+@findex coq-set-rocq
+
+An installation of Rocq is designated by its program @code{rocq} (or
+@code{coqtop} for Coq 8); the compiler and the dependency analyzer of
+the automatic compilation are the ones next to it.  The Rocq of a file
+is, in this order:
+@enumerate
+@item
+the one you are asked for if @code{proof-prog-name-ask} is non-nil,
+each time Coq starts;
+@item
+the one chosen in the menu @samp{Coq > Rocq Version} (command
+@code{coq-set-rocq}), for the session;
+@item
+@code{coq-prog-name}, if non-nil (with customize, @code{setq}, or a
+file or directory variable);
+@item
+the one found in the @code{PATH}.
+@end enumerate
+
+The Rocq is a setting of the project: all the files under the same
+@code{_CoqProject} are checked by the same Rocq, which compiles their
+libraries.  Without project file, the project is the repository of the
+file, of any version control system with a root, like Git or Mercurial
+(a Git submodule is a repository of its own), unless it is your home
+directory or above it; without either, the file is a project of its
+own.  They are looked for in the directory of the file and its
+parents only.  The
+menu lists the Rocq of each opam switch, the one of the @code{PATH} and
+any other executable you designate, with their versions; @samp{Look
+Again for Installations} takes a new opam switch into account.  For a
+remote file (@pxref{Remote Files,,, emacs, The GNU Emacs Manual}), the
+installations are those of its host, where Coq runs.
+Choosing another Rocq stops Coq if it runs for a file of the project,
+after confirmation if the file goes back to its beginning: the next
+command starts the new Rocq.  The choice holds for all the files of the
+project, for the session: it takes precedence over @code{coq-prog-name},
+which is not changed, and a @file{.dir-locals.el} file is never
+written.  The answer to
+@code{proof-prog-name-ask} becomes the choice of the project too.
+
+@findex coq-save-rocq
+@cindex .dir-locals-2.el
+To keep the Rocq of a project for the next sessions, @samp{Save for
+the Project (personal)} (command @code{coq-save-rocq}) sets
+@code{coq-prog-name} in the file @file{.dir-locals-2.el} of the root
+of the project (Emacs 26 or later).  Not for a file without project
+file nor repository: its directory variables would apply to every Coq
+file below its directory, create a @file{_CoqProject}, even empty,
+instead.  Saved in the root of a repository, the Rocq applies to the
+projects inside without directory variables of their own.  This file
+of directory variables is read after @file{.dir-locals.el} and is meant
+to be personal: do not version it, since the Rocq installed differs
+from one user to the other, add it to @file{.git/info/exclude} for
+instance.  Emacs asks whether to apply it, since it runs a program;
+answer @kbd{!} to stop asking.  Emacs does not read the directory
+variables of remote files unless @code{enable-remote-dir-locals} is
+non-nil: the Rocq of a remote project is not saved otherwise.  Beware
+that Emacs reads the directory variables of the closest directory only:
+creating this file in the root of the project hides those of a parent
+directory, you are asked for confirmation.  Other personal settings,
+like options of Rocq you do not want to version, may go in this file
+too, by hand (@pxref{Directory Variables,,, emacs, The GNU Emacs
+Manual}); the options shared by the users of a project go in its
+@file{_CoqProject}.  Writing @code{coq-prog-name} in a file variable of
+a script still works, but it is not personal.
 
 @node Opam-switch-mode support
 @section Opam-switch-mode support
