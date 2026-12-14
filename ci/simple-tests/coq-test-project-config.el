@@ -72,13 +72,13 @@
                      (list (list 'rec (expand-file-name ".") "Good.Name")))))))
 
 (ert-deftest coq-project-create-file-default-name ()
-  "An empty answer is the default name."
+  "The answer starts with the default name."
   (coq-test-project-config-in-dir
     (let ((coq-project-file-created-hook nil))
       (with-temp-buffer
         (setq buffer-file-name (expand-file-name "a.v"))
         (cl-letf (((symbol-function 'read-string)
-                   (lambda (_prompt _init _hist default) default)))
+                   (lambda (_prompt initial &rest _) initial)))
           (coq-create-project-file))
         (setq buffer-file-name nil))
       (should (equal (with-temp-buffer
@@ -87,6 +87,24 @@
                      (format "-R . %s\n"
                              (coq-project--default-logical-name
                               default-directory)))))))
+
+(ert-deftest coq-project-create-file-empty-name ()
+  "The empty name gives -R . \"\"."
+  (coq-test-project-config-in-dir
+    (let ((coq-project-file-created-hook nil))
+      (with-temp-buffer
+        (setq buffer-file-name (expand-file-name "a.v"))
+        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) " ")))
+          (coq-create-project-file))
+        (setq buffer-file-name nil))
+      (should (equal (with-temp-buffer
+                       (insert-file-contents "_CoqProject")
+                       (buffer-string))
+                     "-R . \"\"\n"))
+      (should (equal (coq--extract-load-path
+                      (coq--read-options-from-project-file "-R . \"\"\n")
+                      default-directory)
+                     (list (list 'rec (expand-file-name ".") "")))))))
 
 (ert-deftest coq-project-create-file-existing ()
   "An existing project file is not replaced, it is offered to open."

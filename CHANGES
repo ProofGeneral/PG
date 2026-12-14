@@ -76,7 +76,7 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
 *** New command `coq-create-project-file' (menu Coq -> COQ PROG (ARGS)
     or Auto Compilation -> Create Project File) creating a _CoqProject
     in the root of the repository of the file, or in its directory,
-    with "-R . NAME", NAME being asked.  In a repository without
+    with "-R . NAME", NAME being asked (possibly empty: -R . "").  In a repository without
     _CoqProject, the message about the missing project file suggests
     it.  Proof General reads the new file in the buffers of the
     project, and kills Rocq if it runs one of them.

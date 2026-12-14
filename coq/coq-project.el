@@ -23,6 +23,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'subr-x)                       ;string-trim string-empty-p
 (require 'local-vars-list)              ; in lib directory
 
 (defvar coq-prog-args nil
@@ -582,18 +583,21 @@ The name of ROOT, made an identifier of Rocq."
     (if (string-match-p "\\`[[:alpha:]_]" name) name (concat "_" name))))
 
 (defun coq-project--read-logical-name (root)
-  "Ask the logical name for the files of ROOT until it is valid."
+  "Ask the logical name for the files of ROOT until it is valid.
+The answer starts with the default name, see
+`coq-project--default-logical-name'; erased, it is the empty name."
   (let* ((default (coq-project--default-logical-name root))
-         (prompt (format "Logical name of the files of %s (default %s): "
-                         (abbreviate-file-name root) default))
+         (prompt (format "Logical name of the files of %s (empty for none): "
+                         (abbreviate-file-name root)))
          (name nil))
     (while (not name)
-      (let ((answer (string-trim (read-string prompt nil nil default))))
-        (if (string-match-p coq-project--logical-name-regexp answer)
+      (let ((answer (string-trim (read-string prompt default))))
+        (if (or (string-empty-p answer)
+                (string-match-p coq-project--logical-name-regexp answer))
             (setq name answer)
           (setq prompt (format "Not identifiers separated by dots: %s.  \
-Logical name (default %s): "
-                               answer default)))))
+Logical name (empty for none): "
+                               answer)))))
     name))
 
 (defun coq-create-project-file ()
@@ -601,7 +605,8 @@ Logical name (default %s): "
 In the root of the repository of the file, or else in its directory.
 The project file binds this root to a logical name, which you are asked,
 with \"-R . NAME\": the file DIR/FILE.v of the root is the module
-NAME.DIR.FILE, and Require finds the files of the project.  Add the
+NAME.DIR.FILE, and Require finds the files of the project.  With the
+empty name, \"-R . \"\"\", it is the module DIR.FILE.  Add the
 options of Rocq of the project to the project file, with -arg, see the
 Rocq reference manual.  If a project file already exists, offer to open
 it instead.  The files compiled before have other logical names, see
@@ -620,7 +625,7 @@ it instead.  The files compiled before have other logical names, see
              (name (coq-project--read-logical-name root))
              (file (expand-file-name "_CoqProject" root)))
         (with-temp-file file
-          (insert "-R . " name "\n"))
+          (insert "-R . " (if (string-empty-p name) "\"\"" name) "\n"))
         (run-hook-with-args 'coq-project-file-created-hook file)
         (message "Coq: %s created.  Files compiled before have other \
 logical names: M-x coq-clean-compiled-files"
