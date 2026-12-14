@@ -4600,6 +4600,21 @@ There is no escape character. See Rocq Documentation, section
 @coqrefman{practical-tools/utilities.html#quoting-arguments-to-rocq-c,
 Quoting arguments to rocq c}.
 
+@findex coq-create-project-file
+To create a project file, use the menu entry @samp{Coq -> COQ PROG
+(ARGS) -> Create Project File} (command @code{coq-create-project-file}).
+It creates @file{_CoqProject} in the root of the repository of the
+current file, or else in its directory, with the single line
+@code{-R . NAME}: the file @file{DIR/FILE.v} of this root is then the
+module @code{NAME.DIR.FILE}, and @code{Require} finds the files of the
+project.  It asks @code{NAME}, by default the name of the root
+directory.  Proof General reads the new file in the buffers of the
+project, and kills Rocq if it runs one of them.  Files compiled before
+have other logical names, Rocq refuses them: delete them with
+@samp{Coq -> Auto Compilation -> Clean Compiled Files}
+(@pxref{Multiple File Support}).  In a repository without project
+file, Proof General suggests this command when it opens a file.
+
 For backward compatibility, one can also configure the load path
 with the option @code{coq-load-path}, but this is not compatible
 with @code{CoqIde} or @code{coq_makefile}.
@@ -4815,6 +4830,19 @@ the menu entry @code{Abort Background Compilation} (menu
 @code{Coq -> Auto Compilation}) or kill the Coq toplevel via
 @code{C-c C-x} (@code{proof-shell-exit}). To abort synchronous
 single threaded compilation, simply hit @code{C-g}.
+
+@findex coq-clean-compiled-files
+Rocq refuses the files compiled by another version of Rocq, by Rocq
+compiled by another version of OCaml, or with another logical name,
+and automatic compilation does not recompile them if they are more
+recent than their sources: Proof General then suggests the menu entry
+@samp{Coq -> Auto Compilation -> Clean Compiled Files} (command
+@code{coq-clean-compiled-files}).  It runs @code{make clean} if a
+makefile is in the root of the project (the directory of its project
+file, or else of its repository), otherwise it deletes, after
+confirmation, the @file{.vo}, @file{.vos}, @file{.vok}, @file{.vio},
+@file{.glob} and @file{.aux} files next to a @file{.v} file of the
+project.
 
 
 @menu

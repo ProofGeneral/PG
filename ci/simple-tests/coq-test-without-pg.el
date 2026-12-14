@@ -297,8 +297,7 @@ interface functions.  Return released or failed."
                        proof-sticky-errors-toggle
                        proof-omit-proofs-option-toggle
                        coq-show-proof-stepwise-toggle
-                       coq-auto-adapt-printing-width-toggle
-                       coq-Compile))
+                       coq-auto-adapt-printing-width-toggle))
       (should (commandp command)))
     (let ((proof-output-tooltips nil)
           (coq-show-proof-stepwise nil))

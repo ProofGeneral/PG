@@ -202,8 +202,7 @@
      ["Set Coq Args for this File" coq-ask-insert-coq-args
       :help "Options of Rocq in file variables, unless a project file \
 gives them"]
-     ["help" coq-local-vars-list-show-doc t]
-     ["Compile" coq-Compile t])
+     ["help" coq-local-vars-list-show-doc t])
     ("Rocq Version" :filter coq-rocq-menu
      :help "The Rocq checking the files of the project, for this session"))))
 
@@ -2399,6 +2398,32 @@ correct in the new scripting buffer."
     (proof-shell-exit t)))
 
 (add-hook 'proof-deactivate-scripting-hook #'coq-kill-proof-shell t)
+
+(defun coq-suggest-cleaning-on-error ()
+  "Suggest cleaning the compiled files if Rocq refused one.
+See `coq-compile-suggest-cleaning'.  For
+`proof-shell-handle-error-or-interrupt-hook'."
+  (when (eq proof-shell-last-output-kind 'error)
+    (coq-compile-suggest-cleaning proof-shell-last-output)))
+
+(add-hook 'proof-shell-handle-error-or-interrupt-hook
+          #'coq-suggest-cleaning-on-error t)
+
+(defun coq-project-file-created (file)
+  "Use the project FILE, just created, in the Coq buffers of its project.
+Read it again in these buffers, and kill Rocq if it runs one of them.
+For `coq-project-file-created-hook'."
+  (let ((root (file-name-directory file)))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (and (derived-mode-p 'coq-mode) buffer-file-name
+                   (file-in-directory-p buffer-file-name root))
+          (coq-load-project-file-rehack)
+          (when (and (eq buffer proof-script-buffer)
+                     (proof-shell-live-buffer))
+            (coq-kill-proof-shell)))))))
+
+(add-hook 'coq-project-file-created-hook #'coq-project-file-created)
 
 ;;; Choosing Rocq, see coq-prog.el
 

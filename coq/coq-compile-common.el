@@ -669,7 +669,8 @@ display COMMAND and ERROR-MESSAGE."
 	(goto-char (point-max))
 	(insert command "\n" error-message "\n"))))
   (when display
-    (coq-display-compile-response-buffer)))
+    (coq-display-compile-response-buffer))
+  (coq-compile-suggest-cleaning error-message))
 
 (defun coq-init-compile-response-buffer (&optional command)
   "Initialize the buffer for the compilation output.
@@ -790,12 +791,83 @@ current buffer (which contains the Require command) to
 
 
 
-(defun coq-Compile ()
-  "Compiles current buffer."
+;;; Cleaning compiled files
+
+(defconst coq-compiled-file-regexp
+  "\\`\\(?:\\.\\(?1:.*\\)\\.aux\\|\\(?1:.*\\)\\.\\(?:vo[sk]?\\|vio\\|glob\\)\\)\\'"
+  "Regexp matching the name of a file Rocq compiles from a .v file.
+Group 1 is the name of the .v file without extension.")
+
+(defconst coq-compile--skipped-directories '(".git" ".hg" "_opam" "_build")
+  "Directories `coq-compiled-files' does not look into.")
+
+(defun coq-compiled-files (root)
+  "The files compiled from a .v file in ROOT or below, absolute names.
+The .vo, .vos, .vok, .vio, .glob and .aux files with a .v file next to
+them, not those of a library without sources."
+  (let* ((files (directory-files-recursively
+                 root "\\.\\(?:v\\|vo[sk]?\\|vio\\|glob\\|aux\\)\\'" nil
+                 (lambda (dir)
+                   (not (member (file-name-nondirectory dir)
+                                coq-compile--skipped-directories)))))
+         (sources (make-hash-table :test #'equal)))
+    (dolist (file files)
+      (when (string-suffix-p ".v" file) (puthash file t sources)))
+    (seq-filter
+     (lambda (file)
+       (let ((name (file-name-nondirectory file)))
+         (and (string-match coq-compiled-file-regexp name)
+              (gethash (expand-file-name (concat (match-string 1 name) ".v")
+                                         (file-name-directory file))
+                       sources))))
+     files)))
+
+(defun coq-compile--makefile (dir)
+  "The makefile of DIR, or nil."
+  (seq-find (lambda (name) (file-exists-p (expand-file-name name dir)))
+            '("GNUmakefile" "makefile" "Makefile")))
+
+(defun coq-clean-compiled-files ()
+  "Delete the compiled files of the project of the current file.
+They may come from another Rocq, or from another load path of the
+project.  With a makefile in the root of the project, run \"make
+clean\".  Otherwise delete the files compiled from a .v file of the
+project, see `coq-compiled-files', after confirmation.  The root of
+the project is the directory of its project file (_CoqProject), or else
+of its repository, or else the directory of the file."
   (interactive)
-  (let* ((n (buffer-name))
-         (l (string-match ".v" n)))
-    (compile (concat "make " (substring n 0 l) ".vo"))))
+  (let ((root (or (coq-project-root)
+                  (if buffer-file-name (file-name-directory buffer-file-name)
+                    default-directory))))
+    (if (coq-compile--makefile root)
+        (let ((default-directory root))
+          (compile "make clean"))
+      (let ((files (coq-compiled-files root)))
+        (cond
+         ((null files)
+          (message "Coq: no compiled file in %s" (abbreviate-file-name root)))
+         ((y-or-n-p (format "Coq: delete the %d compiled files of %s? "
+                            (length files) (abbreviate-file-name root)))
+          (mapc #'delete-file files)
+          (message "Coq: %d compiled files deleted" (length files))))))))
+
+(defconst coq-compiled-file-refused-regexp
+  (concat "has[ \t\n]+bad[ \t\n]+\\(?:version\\|magic\\)[ \t\n]+number"
+          "\\|was[ \t\n]+compiled[ \t\n]+with[ \t\n]+OCaml"
+          "\\|makes[ \t\n]+inconsistent[ \t\n]+assumptions"
+          "\\|contains[ \t\n]+library[ \t\n]+[^ \t\n]+[ \t\n]+and[ \t\n]+not[ \t\n]+library")
+  "Regexp matching the errors of Rocq refusing a compiled file.
+Compiled by another Rocq, or by Rocq compiled by another OCaml, or with
+another logical name, or before one of its dependencies.")
+
+(defun coq-compile-suggest-cleaning (output)
+  "Suggest `coq-clean-compiled-files' if Rocq refused a compiled file.
+OUTPUT is an error of Rocq, see `coq-compiled-file-refused-regexp'."
+  (when (and (stringp output)
+             (string-match-p coq-compiled-file-refused-regexp output))
+    (message "Coq: compiled by another Rocq or with another logical name? \
+Coq -> Auto Compilation -> Clean Compiled Files (M-x \
+coq-clean-compiled-files)")))
 
 ;;; menu
 
@@ -924,7 +996,15 @@ current buffer (which contains the Require command) to
      coq-par-emergency-cleanup
      :active (and coq-compile-before-require
                   coq-compile-parallel-in-background)
-     :help "Abort background compilation and kill all compilation processes."])
+     :help "Abort background compilation and kill all compilation processes."]
+    ["Clean Compiled Files"
+     coq-clean-compiled-files
+     :help "Delete the files compiled by another Rocq or with another \
+logical name"]
+    ["Create Project File"
+     coq-create-project-file
+     :help "Create a _CoqProject binding the root of the project to a \
+logical name"])
   "Menu of the compilation of the Requires, for all backends.")
 
 (provide 'coq-compile-common)
