@@ -23,7 +23,11 @@
 (proof-ready-for-assistant 'coq)
 
 (require 'ert)
-(require 'coq)                          ; the options bound by the tests
+;; The options bound by the tests must exist before the first test
+;; visits a Coq file.  Not `coq' itself: it cannot be loaded at
+;; compile time, before `proof-ready-for-assistant'.
+(require 'proof-config)                 ; proof-prog-name
+(require 'coq-par-compile)              ; coq-system, coq-compile-common
 
 (defvar coq-prog-name)
 (defvar coq-prog-env)
