@@ -34,6 +34,19 @@
 (declare-function proof-shell-start "proof-shell")
 (declare-function proof-shell-live-buffer "proof-shell")
 (declare-function coq-seq-get-library-dependencies "coq-seq-compile")
+(declare-function coq-par-start-compilation "coq-par-compile")
+(declare-function coq-par-require-processed "coq-par-compile")
+
+(defvar coq-compiler)
+(defvar coq-compile-vos)
+(defvar coq-compile-second-stage-delay)
+(defvar coq-pinned-version)
+(defvar coq-lock-ancestors)
+(defvar coq-par-release-items-function)
+(defvar coq-par-failure-function)
+(defvar coq-par-abort-function)
+(defvar coq--par-second-stage-start-id)
+(defvar coq--par-second-stage-delay-timer)
 
 (defconst coq-test-shell-env-prover "pg-test-fake-coqtop"
   "Name of the fake prover.")
@@ -247,6 +260,88 @@ next one, even with another `exec-path'."
     (setq-local coq-dependency-analyzer
                 (expand-file-name coq-test-shell-env-coqdep bin))
     (should (coq-test-shell-env-coqdep file out))))
+
+(defun coq-test-shell-env-write-par-fakes (bin log libdir)
+  "Write a fake coqdep and a fake coqc for parallel compilation to BIN.
+They append a line with their name, their mode, the .v file and the
+value of PG_TEST_FOO to LOG.  The fake coqdep makes every file other
+than Lib.v depend on Lib.vo in directory LIBDIR (the file of a Require
+command is a temporary file elsewhere).  The fake coqc creates the
+file it should produce (.vo, .vos or .vok)."
+  (let ((log (shell-quote-argument log))
+        (lib-vo (shell-quote-argument (expand-file-name "Lib.vo" libdir))))
+    (with-temp-file (expand-file-name "pg-test-fake-par-coqdep" bin)
+      (insert "#!/bin/sh\n"
+              "for a in \"$@\"; do src=\"$a\"; done\n"
+              "echo \"coqdep $(basename \"$src\") FOO=${PG_TEST_FOO-unset}\" >> " log "\n"
+              "case \"$src\" in\n"
+              "  *Lib.v) echo \"Lib.vo Lib.glob: Lib.v\";;\n"
+              "  *) echo \"x.vo x.glob: $src\" " lib-vo ";;\n"
+              "esac\n"))
+    (with-temp-file (expand-file-name "pg-test-fake-par-coqc" bin)
+      (insert "#!/bin/sh\n"
+              "mode=vo\n"
+              "for a in \"$@\"; do case \"$a\" in\n"
+              "  *.v) src=\"$a\";; -vos) mode=vos;; -vok) mode=vok;; esac; done\n"
+              "echo \"coqc $mode $(basename \"$src\") FOO=${PG_TEST_FOO-unset}\" >> " log "\n"
+              "touch \"${src%.v}.$mode\" \"${src%.v}.glob\"\n")))
+  (dolist (prog '("pg-test-fake-par-coqdep" "pg-test-fake-par-coqc"))
+    (set-file-modes (expand-file-name prog bin) #o755)))
+
+(ert-deftest coq-test-shell-env-coqdep-coqc-par ()
+  "Parallel compilation runs in the environment of the script buffer.
+Processes are started from the first call, from process sentinels
+and, for the second stage, from a timer.  Sentinels and timers run in
+another buffer, but switch to the script buffer of the job (#797)."
+  (require 'coq-par-compile)
+  (coq-test-shell-env-with-file
+    (let ((log (expand-file-name "par.log" dir))
+          (lib (expand-file-name "Lib.v" dir))
+          (coq-pinned-version "8.18.0")   ; for -vos and -vok
+          (coq-compile-second-stage-delay 0.1)
+          result)
+      (coq-test-shell-env-write-par-fakes bin log dir)
+      (with-temp-file lib
+        (insert "Definition l := 0.\n"))
+      ;; programs and environment of this buffer only, like envrc
+      (coq-test-shell-env-local bin "PG_TEST_FOO=local")
+      (setq-local coq-dependency-analyzer "pg-test-fake-par-coqdep")
+      (setq-local coq-compiler "pg-test-fake-par-coqc")
+      (setq-local coq-compile-vos 'vos-and-vok)
+      (setq-local coq-lock-ancestors nil)
+      (setq-local coq-par-release-items-function
+                  (lambda (_items _job) (setq result 'released)))
+      (setq-local coq-par-failure-function (lambda () (setq result 'failed)))
+      (setq-local coq-par-abort-function (lambda (_buffer) (setq result 'aborted)))
+      (unwind-protect
+          (progn
+            (coq-par-start-compilation
+             (list (list (make-overlay (point-min) (1- (point-max)))
+                         (list "Require Lib.") nil)))
+            ;; wait in another buffer, where sentinels and timers run
+            (with-temp-buffer
+              (with-timeout (20 (setq result 'timeout))
+                (while (not result)
+                  (accept-process-output nil 0.1)))
+              (should (eq result 'released))
+              ;; what the proof shell does once the Require is processed:
+              ;; start the second stage (coqc -vok) from a timer
+              (coq-par-require-processed coq--par-second-stage-start-id)
+              (with-timeout (20 nil)
+                (while (not (file-exists-p (expand-file-name "Lib.vok" dir)))
+                  (accept-process-output nil 0.1))))
+            (let ((lines (with-temp-buffer
+                           (insert-file-contents log)
+                           (split-string (buffer-string) "\n" t))))
+              ;; all processes ran, each with the variable of the script buffer
+              (should (member "coqdep Lib.v FOO=local" lines))
+              (should (member "coqc vos Lib.v FOO=local" lines))
+              (should (member "coqc vok Lib.v FOO=local" lines))
+              (should (= (length lines) 4))  ; plus coqdep on the Require
+              (dolist (line lines)
+                (should (string-suffix-p " FOO=local" line)))))
+        (when (timerp coq--par-second-stage-delay-timer)
+          (cancel-timer coq--par-second-stage-delay-timer))))))
 
 (provide 'coq-test-shell-environment)
 
