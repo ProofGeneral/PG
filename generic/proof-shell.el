@@ -379,6 +379,23 @@ In this case `proof-shell-filter' must be called again after it finished.")
   "Functions run from `proof-shell-start' just before starting the prover process.
 Last chance to modify xxx-prog-args and xxx-prog-name")
 
+(defun proof-shell--find-program (program)
+  "Return the file name of PROGRAM to start, searched in `exec-path'.
+The search is done in the current buffer, where `exec-path' may be
+buffer-local, and on the remote host if `default-directory' is remote.
+PROGRAM is returned unchanged when `proof-rsh-command' is set, because
+it then runs on another host.  Signal an error if it is not found."
+  (cond
+   ((and proof-rsh-command (> (length proof-rsh-command) 0))
+    program)
+   ((and program
+         (if (< emacs-major-version 27)
+             (executable-find program)
+           ;; the REMOTE argument appeared in Emacs 27.1
+           (with-no-warnings (executable-find program t)))))
+   (t
+    (user-error "Cannot find the program %S in `exec-path'" program))))
+
 (defun proof-shell-start ()
   "Initialize a shell-like buffer for a proof assistant.
 Does nothing if proof assistant is already running.
@@ -413,16 +430,24 @@ process command."
 
       ;; Starting the inferior process (asynchronous)
       (let* ((prog-name-list1
+	      ;; The program is searched here, in the script buffer:
+	      ;; its `exec-path' may be buffer-local (#866).  An error
+	      ;; is raised early if it is not found.
 	      (if (functionp (proof-ass-sym prog-args))
 		  ;; complex assistants define <PA>-prog-args as function
 		  ;; that computes the argument list.
-		  (cons proof-prog-name (funcall  (proof-ass-sym prog-args)))
+		  (cons (proof-shell--find-program proof-prog-name)
+			(funcall  (proof-ass-sym prog-args)))
 		(if (proof-ass prog-args)
 		    ;; Intermediate complex assistants set the value
 		    ;; of <PA>-prog-args to the argument list.
-		    (cons proof-prog-name (proof-ass prog-args))
-		  ;; Trivial assistants simply set proof-prog-name
-		  (split-string proof-prog-name))))
+		    (cons (proof-shell--find-program proof-prog-name)
+			  (proof-ass prog-args))
+		  ;; Trivial assistants simply set proof-prog-name, the
+		  ;; program followed by its arguments
+		  (let ((words (split-string proof-prog-name)))
+		    (cons (proof-shell--find-program (car words))
+			  (cdr words))))))
 	     (prog-name-list
 	      ;; Splice in proof-rsh-command if it's non-nil
 	      (if (and proof-rsh-command
