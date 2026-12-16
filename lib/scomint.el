@@ -122,34 +122,43 @@ Runs the given COMMAND with output to STARTFILE.
 SWITCHES contains the arguments passed to the COMMAND.
 Blasts any old process running in the buffer.  Doesn't set the buffer mode.
 You can use this to cheaply run a series of processes in the same Comint
-buffer.  The hook `scomint-exec-hook' is run after each exec."
-  (with-current-buffer buffer
-    (let ((proc (get-buffer-process buffer)))	; Blast any old process.
-      (if proc (delete-process proc)))
-    ;; Crank up a new process
-    (let ((proc
-	   (if (consp command)
-	       (open-network-stream name buffer (car command) (cdr command))
-	     (scomint-exec-1 name buffer command switches))))
-      (set-process-filter proc 'scomint-output-filter)
-      ;; Jump to the end, and set the process mark.
-      (goto-char (point-max))
-      (set-marker (process-mark proc) (point))
-      ;; Feed it the startfile.
-      (cond (startfile
-	     ;;This is guaranteed to wait long enough
-	     ;;but has bad results if the comint does not prompt at all
-	     ;;	     (while (= size (buffer-size))
-	     ;;	       (sleep-for 1))
-	     ;;I hope 1 second is enough!
-	     (sleep-for 1)
-	     (goto-char (point-max))
-	     (insert-file-contents startfile)
-	     (setq startfile (buffer-substring (point) (point-max)))
-	     (delete-region (point) (point-max))
-	     (scomint-send-string proc startfile)))
-      (run-hooks 'scomint-exec-hook)
-      buffer)))
+buffer.  The hook `scomint-exec-hook' is run after each exec.
+
+The process is started with the values of `exec-path' and
+`process-environment' of the buffer current when this function is
+called, not those of BUFFER: they may be buffer-local there, for
+instance when set by envrc or direnv (issue #866)."
+  (let ((caller-exec-path exec-path)
+        (caller-process-environment process-environment))
+    (with-current-buffer buffer
+      (let ((proc (get-buffer-process buffer)))	; Blast any old process.
+	(if proc (delete-process proc)))
+      ;; Crank up a new process
+      (let ((proc
+	     (if (consp command)
+		 (open-network-stream name buffer (car command) (cdr command))
+	       (let ((exec-path caller-exec-path)
+		     (process-environment caller-process-environment))
+		 (scomint-exec-1 name buffer command switches)))))
+	(set-process-filter proc 'scomint-output-filter)
+	;; Jump to the end, and set the process mark.
+	(goto-char (point-max))
+	(set-marker (process-mark proc) (point))
+	;; Feed it the startfile.
+	(cond (startfile
+	       ;;This is guaranteed to wait long enough
+	       ;;but has bad results if the comint does not prompt at all
+	       ;;	     (while (= size (buffer-size))
+	       ;;	       (sleep-for 1))
+	       ;;I hope 1 second is enough!
+	       (sleep-for 1)
+	       (goto-char (point-max))
+	       (insert-file-contents startfile)
+	       (setq startfile (buffer-substring (point) (point-max)))
+	       (delete-region (point) (point-max))
+	       (scomint-send-string proc startfile)))
+	(run-hooks 'scomint-exec-hook)
+	buffer))))
 
 ;; This auxiliary function cranks up the process for comint-exec in
 ;; the appropriate environment.

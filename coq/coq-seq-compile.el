@@ -76,7 +76,7 @@ LIB-SRC-FILE should be an absolute file name.  If it is, the
 dependencies are absolute too and the simplified treatment of
 `coq-load-path-include-current' in `coq-include-options' won't
 break."
-  (let ((coqdep (coq--dependency-analyzer)) ; before leaving this buffer
+  (let ((coqdep (coq--dependency-analyzer))
         (coqdep-arguments
          ;; FIXME should this use coq-coqdep-prog-args?
          (nconc (coq-include-options coq-load-path (file-name-directory lib-src-file) (coq--pre-v85))
@@ -84,12 +84,20 @@ break."
         coqdep-status coqdep-output)
     (when coq--debug-auto-compilation
       (message "call coqdep arg list: %S" coqdep-arguments))
-    (with-temp-buffer
-      (setq coqdep-status
-            (apply #'call-process
-                   coqdep nil (current-buffer) nil
-                   coqdep-arguments))
-      (setq coqdep-output (buffer-string)))
+    ;; Run coqdep from the current (script) buffer, not from a
+    ;; temporary one, such that it gets the `exec-path' and
+    ;; `process-environment' of this buffer, which may be buffer-local
+    ;; (#866).  Only its output goes to a temporary buffer.
+    (let ((output-buffer (generate-new-buffer " *coqdep output*")))
+      (unwind-protect
+          (progn
+            (setq coqdep-status
+                  (apply #'call-process
+                         coqdep nil output-buffer nil
+                         coqdep-arguments))
+            (setq coqdep-output
+                  (with-current-buffer output-buffer (buffer-string))))
+        (kill-buffer output-buffer)))
     (when coq--debug-auto-compilation
       (message "coqdep status %s, output on %s: %s"
 	       coqdep-status lib-src-file coqdep-output))
