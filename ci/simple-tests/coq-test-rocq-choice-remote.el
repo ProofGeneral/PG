@@ -25,6 +25,7 @@
 (require 'coq)
 
 (defvar coq-prog--candidates)
+(defvar coq-prog--path-progs)
 (defvar coq-prog--designated)
 (defvar coq-prog--versions)
 (defvar coq-prog--project-progs)
@@ -65,6 +66,7 @@ program, `rocq' its file name, in the path of the remote host only, and
           (tramp-remote-path (list bin "/bin" "/usr/bin"))
           (exec-path nil)
           (coq-prog--candidates nil)
+          (coq-prog--path-progs nil)
           (coq-prog--designated nil)
           (coq-prog--versions (make-hash-table :test #'equal))
           (coq-prog--project-progs (make-hash-table :test #'equal))
