@@ -29,6 +29,11 @@
 ;; remote (TRAMP), like the process of Coq: they are looked for and run
 ;; there, see `coq-prog-executable-find' and `coq-prog-process-lines',
 ;; and named there, without the remote prefix of Emacs.
+;;
+;; `exec-path' and `process-environment' may be buffer-local, set by
+;; packages like envrc or buffer-env for the directory of a project:
+;; the programs are looked for and run from the buffer that needs them,
+;; not from another one like a temporary buffer.
 
 ;;; Code:
 
@@ -47,9 +52,15 @@ With their remote prefix on a remote host.  The most recent first, see
 `coq-prog-read-executable'.")
 
 (defvar coq-prog--candidates nil
-  "Cache of the installations found, see `coq-prog-candidates'.
+  "Cache of the installations of the opam switches, see `coq-prog--found'.
 An alist (HOST . CANDIDATES), HOST the remote prefix, nil for the local
 host, see `coq-prog--host'.  See `coq-prog-rescan'.")
+
+(defvar coq-prog--path-progs nil
+  "Cache of the Rocq programs of `exec-path', see `coq-prog--path-found'.
+An alist ((HOST . EXEC-PATH) . PROGRAM), PROGRAM nil if none: the
+installations are the same for all the buffers of a host, but not their
+`exec-path', which may be buffer-local.  See `coq-prog-rescan'.")
 
 (defvar coq-prog--versions (make-hash-table :test #'equal)
   "Cache of `coq-prog-version', by host and file name.")
@@ -109,13 +120,19 @@ remote prefix.  On a remote host, in its path, Emacs 27 or later."
 
 (defun coq-prog-process-lines (program &rest args)
   "Output lines of PROGRAM with ARGS, or nil if it fails.
-Run on the host of `default-directory', see `process-file'.  Without
-the trailing carriage returns of MS Windows."
-  (with-temp-buffer
-    (and (eq 0 (ignore-errors
-                 (apply #'process-file program nil '(t nil) nil args)))
-         (mapcar #'string-trim-right
-                 (split-string (buffer-string) "\n" t)))))
+Run on the host of `default-directory', see `process-file'.  Run from
+the current buffer, with its `exec-path' and `process-environment',
+which may be buffer-local: only the output goes to a temporary buffer.
+Without the trailing carriage returns of MS Windows."
+  (let ((output (generate-new-buffer " *coq-prog-output*")))
+    (unwind-protect
+        (and (eq 0 (ignore-errors
+                     (apply #'process-file program nil (list output nil) nil
+                            args)))
+             (with-current-buffer output
+               (mapcar #'string-trim-right
+                       (split-string (buffer-string) "\n" t))))
+      (kill-buffer output))))
 
 (defun coq-prog--opam (&rest args)
   "Output lines of opam with ARGS, or nil if opam is absent or fails."
@@ -189,23 +206,35 @@ nil, like a Rocq not found."
   (and program1 program2
        (equal (coq-prog-file program1) (coq-prog-file program2))))
 
-(defun coq-prog--found ()
-  "Installations found on the host of `default-directory', see
-`coq-prog-candidates'.  Cached by host."
-  (let* ((host (coq-prog--host))
-         (cached (assoc host coq-prog--candidates)))
+(defun coq-prog--path-found ()
+  "The Rocq program of `exec-path' on the host of `default-directory'.
+Nil if none.  Cached by host and `exec-path', which may be
+buffer-local."
+  (let* ((key (cons (coq-prog--host) exec-path))
+         (cached (assoc key coq-prog--path-progs)))
     (if cached
         (cdr cached)
-      (let ((found
-             (append (coq-prog--opam-progs)
-                     (let ((program (seq-some #'coq-prog-executable-find
-                                              coq-prog--names)))
-                       (and program
-                            (list (cons (format "%s (exec-path)"
-                                                (coq-prog-label program))
-                                        program)))))))
-        (push (cons host found) coq-prog--candidates)
-        found))))
+      (let ((program (seq-some #'coq-prog-executable-find coq-prog--names)))
+        (push (cons (cons (car key) (copy-sequence exec-path)) program)
+              coq-prog--path-progs)
+        program))))
+
+(defun coq-prog--found ()
+  "Installations found on the host of `default-directory', see
+`coq-prog-candidates'.  Those of the opam switches are cached by host,
+the one of `exec-path' by host and `exec-path'."
+  (let* ((host (coq-prog--host))
+         (cached (assoc host coq-prog--candidates))
+         (opam (if cached
+                   (cdr cached)
+                 (let ((found (coq-prog--opam-progs)))
+                   (push (cons host found) coq-prog--candidates)
+                   found)))
+         (program (coq-prog--path-found)))
+    (append opam
+            (and program
+                 (list (cons (format "%s (exec-path)" (coq-prog-label program))
+                             program))))))
 
 (defun coq-prog-candidates ()
   "Rocq programs that may check a project, a list of (LABEL . FILE).
@@ -231,6 +260,7 @@ see `coq-prog-rescan'."
   "Look again for the installations of Rocq, see `coq-prog-candidates'."
   (interactive)
   (setq coq-prog--candidates nil)
+  (setq coq-prog--path-progs nil)
   (clrhash coq-prog--versions)
   (message "Coq: %d installations of Rocq found"
            (length (coq-prog-candidates))))

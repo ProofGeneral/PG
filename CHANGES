@@ -63,8 +63,11 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
     Its entry "Save for the Project (personal)" (command
     `coq-save-rocq') keeps it for the next sessions in the personal
     file .dir-locals-2.el of the project, not to be versioned.  For
-    a remote file (TRAMP), the installations are those of its host.  See
-    "Choosing Rocq" in the manual.
+    a remote file (TRAMP), the installations are those of its host.
+    The menu looks for and runs the programs (opam, Rocq) with the
+    `exec-path' and `process-environment' of the buffer, which may be
+    buffer-local (envrc, direnv): the Rocq of the PATH is the one of
+    the file.  See "Choosing Rocq" in the manual.
 *** The menu entry Coq -> COQ PROG (ARGS) -> "Set Coq Prog
     *persistently*" is replaced by "Set Coq Args for this File"
     (command `coq-ask-insert-coq-args'): it asks the load path and the
