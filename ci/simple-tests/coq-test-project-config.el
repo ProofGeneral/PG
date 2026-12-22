@@ -38,7 +38,9 @@ It is shown in a buffer, and it parses as without the comments."
                     (insert-file-contents "_CoqProject")
                     (buffer-string))))
     (should (equal contents (concat coq-project--file-header line)))
-    (should (find-buffer-visiting (expand-file-name "_CoqProject")))
+    (should (eq (buffer-local-value
+                 'major-mode (find-buffer-visiting (expand-file-name "_CoqProject")))
+                'conf-space-mode))
     (should (equal (coq--read-options-from-project-file contents)
                    (coq--read-options-from-project-file line)))
     contents))

@@ -601,12 +601,15 @@ Logical name (empty for none): "
     name))
 
 (defconst coq-project--file-header
-  "# Rocq project file.  \"-R DIR NAME\": the file DIR/X/Y.v is the module
-# NAME.X.Y (DIR relative to this file); \"-arg OPTION\": option of Rocq.
-# Read when a .v file is opened: after a change, reopen the .v files
-# and restart Rocq.  See \"_CoqProject\" in the Rocq reference manual.
+  "# Rocq project file.  -*- mode: conf-space -*-
+# \"-R DIR NAME\": the file DIR/X/Y.v is the module NAME.X.Y (DIR
+# relative to this file); \"-arg OPTION\": option of Rocq.  Read when a
+# .v file is opened: after a change, reopen the .v files and restart
+# Rocq.  See \"_CoqProject\" in the Rocq reference manual.
 "
-  "Comments at the start of a project file made by `coq-create-project-file'.")
+  "Comments at the start of a project file made by `coq-create-project-file'.
+The first line sets the mode of Emacs: `conf-space-mode' shows the
+options, strings and comments.")
 
 (defun coq-create-project-file ()
   "Create a project file (_CoqProject) for the files of the current one.
