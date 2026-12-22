@@ -23,6 +23,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'subr-x)                       ;string-trim string-empty-p
 (require 'local-vars-list)              ; in lib directory
 
 (defvar coq-prog-args nil
@@ -403,14 +404,22 @@ If ARITY is nil, return SWITCH."
 
 (defun coq--read-options-from-project-file (contents)
   "Read options from CONTENTS of _CoqProject.
-Returns a mixed list of option-value pairs and strings."
+Returns a mixed list of option-value pairs and strings.  The form
+\"-I DIR -as PATH\" of Coq 8.4, refused since, gives (\"-I\" DIR) only,
+with a message."
   (let ((raw-args (coq--project-file-tokenize contents))
         (options nil))
     (while raw-args
       (let* ((switch (pop raw-args))
              (arity (cdr (assoc switch coq--makefile-switch-arities))))
         (push (coq--read-one-option-from-project-file switch arity raw-args) options)
-        (setq raw-args (nthcdr (or arity 0) raw-args))))
+        (setq raw-args (nthcdr (or arity 0) raw-args))
+        (when (and (equal switch "-I") (equal (car raw-args) "-as"))
+          (let ((dir (nth 1 (car options))) (path (nth 1 raw-args)))
+            (message "Coq: \"-I %s -as %s\" of Coq 8.4 in the project file \
+is ignored, write \"-R %s %s\" or \"-Q %s %s\" instead"
+                     dir path dir path dir path))
+          (setq raw-args (nthcdr 2 raw-args)))))
     (nreverse options))) ; Order of options is important sometimes (Cf. #7980)
 
 (defun coq--extract-prog-args (options)
@@ -420,10 +429,9 @@ Note that the semantics of the -arg flags in Coq project files
 are weird: -arg \"a b\" means pass a and b, separately, to
 coqtop.  But -arg \"\\='a b\\='\" means to pass a and b together."
   (let ((args nil))
+    ;; Not -byte and -opt: options of rocq makefile, Rocq refuses them.
     (dolist (opt options)
       (pcase opt
-        ((or "-byte" "-op")
-         (push opt args))
         (`("-arg" ,concatenated-args)
          (setq args (append args (coq--split-arg-value concatenated-args))))))
     args))
@@ -449,20 +457,36 @@ Paths are taken relative to BASE-DIRECTORY."
            when extracted collect extracted))
 
 ;; optional args allow to implement the precedence of dir/file local vars
+(defun coq--project-file-error (file err)
+  "Report the error ERR in the project FILE, return nil."
+  (message "Coq: %s ignored: %s" (abbreviate-file-name file)
+           (error-message-string err))
+  nil)
+
+(defun coq--read-project-file-safely (contents file)
+  "Options of CONTENTS of the project FILE, nil if they cannot be read.
+See `coq--read-options-from-project-file'.  Rocq refuses such a file
+too: a message tells why."
+  (condition-case err (coq--read-options-from-project-file contents)
+    (error (coq--project-file-error file err))))
+
 (defun coq-load-project-file-with-avoid (&optional avoidargs avoidpath)
   "Set `coq-prog-args' and `coq-load-path' from _CoqProject.
 If AVOIDARGS or AVOIDPATH is set, do not set the corresponding
 variable."
   (pcase-let* ((`(,proj-file-buf ,no-kill) (coq-find-project-file)))
     (if (not proj-file-buf)
-        (message "Coq project file not detected.")
+        (coq-project-file-missing-message)
       (let* ((contents (with-current-buffer proj-file-buf (buffer-string)))
-             (options (coq--read-options-from-project-file contents))
              (proj-file-name (buffer-file-name proj-file-buf))
+             (options (coq--read-project-file-safely contents proj-file-name))
              (proj-file-dir (file-name-directory proj-file-name))
              (proj-file-local-dir (or (file-remote-p proj-file-dir 'localname)
                                       proj-file-dir)))
-        (unless avoidargs (setq coq-prog-args (coq--extract-prog-args options)))
+        (unless avoidargs
+          (setq coq-prog-args
+                (condition-case err (coq--extract-prog-args options)
+                  (error (coq--project-file-error proj-file-name err)))))
         (unless avoidpath (setq coq-load-path (coq--extract-load-path options proj-file-local-dir)))
         (let ((msg
                (cond
@@ -529,11 +553,108 @@ Does nothing if `coq-use-project-file' is nil."
   ;;(setq coq-prog-args nil)
   )
 
+(defun coq-project-file-missing-message ()
+  "Say that the current file has no project file (_CoqProject).
+In a repository, suggest `coq-create-project-file'."
+  (let ((root (coq-project--vc-root default-directory)))
+    (if root
+        (message "Coq: no project file (_CoqProject) in %s, M-x \
+coq-create-project-file creates one"
+                 (abbreviate-file-name root))
+      (message "Coq project file not detected."))))
+
+;;; Creating a project file
+
+(defvar coq-project-file-created-hook nil
+  "Hook run after `coq-create-project-file' created a project file.
+Each function gets the absolute name of the file.  The Coq backends
+update their buffers of the project there.")
+
+(defconst coq-project--logical-name-regexp
+  "\\`[[:alpha:]_][[:alnum:]_']*\\(?:\\.[[:alpha:]_][[:alnum:]_']*\\)*\\'"
+  "Regexp matching a logical name of Rocq: identifiers separated by dots.")
+
+(defun coq-project--default-logical-name (root)
+  "Default logical name for the files of the directory ROOT.
+The name of ROOT, made an identifier of Rocq."
+  (let ((name (replace-regexp-in-string
+               "[^[:alnum:]_']" "_"
+               (file-name-nondirectory (directory-file-name root)))))
+    (if (string-match-p "\\`[[:alpha:]_]" name) name (concat "_" name))))
+
+(defun coq-project--read-logical-name (root)
+  "Ask the logical name for the files of ROOT until it is valid.
+The answer starts with the default name, see
+`coq-project--default-logical-name'; erased, it is the empty name."
+  (let* ((default (coq-project--default-logical-name root))
+         (prompt (format "Logical name of the files of %s (empty for none): "
+                         (abbreviate-file-name root)))
+         (name nil))
+    (while (not name)
+      (let ((answer (string-trim (read-string prompt default))))
+        (if (or (string-empty-p answer)
+                (string-match-p coq-project--logical-name-regexp answer))
+            (setq name answer)
+          (setq prompt (format "Not identifiers separated by dots: %s.  \
+Logical name (empty for none): "
+                               answer)))))
+    name))
+
+(defconst coq-project--file-header
+  "# Rocq project file.  -*- mode: conf-space -*-
+# \"-R DIR NAME\": the file DIR/X/Y.v is the module NAME.X.Y (DIR
+# relative to this file); \"-arg OPTION\": option of Rocq.  Read when a
+# .v file is opened: after a change, reopen the .v files and restart
+# Rocq.  See \"_CoqProject\" in the Rocq reference manual.
+"
+  "Comments at the start of a project file made by `coq-create-project-file'.
+The first line sets the mode of Emacs: `conf-space-mode' shows the
+options, strings and comments.")
+
+(defun coq-create-project-file ()
+  "Create a project file (_CoqProject) for the files of the current one.
+In the root of the repository of the file, or else in its directory.
+The project file binds this root to a logical name, which you are asked,
+with \"-R . NAME\": the file DIR/FILE.v of the root is the module
+NAME.DIR.FILE, and Require finds the files of the project.  With the
+empty name, \"-R . \"\"\", it is the module DIR.FILE.  Add the
+options of Rocq of the project to the project file, with -arg, see the
+Rocq reference manual.  The new file, which explains this in comments,
+is shown in another window; Proof General and Rocq read it when a .v
+file is opened, so after a change reopen the .v files and restart Rocq.
+If a project file already exists, offer to open it instead.  The files
+compiled before have other logical names, see
+`coq-clean-compiled-files'."
+  (interactive)
+  (let ((existing (let ((coq-use-project-file t)) (coq-project-file))))
+    (if existing
+        (when (y-or-n-p (format "Coq: %s is the project file, open it? "
+                                (abbreviate-file-name existing)))
+          (find-file existing))
+      (let* ((dir (file-name-as-directory
+                   (expand-file-name
+                    (if buffer-file-name (file-name-directory buffer-file-name)
+                      default-directory))))
+             (root (or (coq-project--vc-root dir) dir))
+             (name (coq-project--read-logical-name root))
+             (file (expand-file-name "_CoqProject" root)))
+        (with-temp-file file
+          (insert coq-project--file-header
+                  "-R . " (if (string-empty-p name) "\"\"" name) "\n"))
+        (run-hook-with-args 'coq-project-file-created-hook file)
+        (display-buffer (find-file-noselect file))
+        (message "Coq: %s created.  Files compiled before have other \
+logical names: M-x coq-clean-compiled-files"
+                 (abbreviate-file-name file))))))
+
 (defconst coq-project-menu-entries
   '(["Use project file" coq-toggle-use-project-file
      :style toggle
      :selected (and (boundp 'coq-use-project-file) coq-use-project-file)
-     ])
+     ]
+    ["Create Project File" coq-create-project-file
+     :help "Create a _CoqProject binding the root of the project to a \
+logical name"])
   "Entries of the project file, common to all Coq backends.
 A list of menu items, not a submenu: Proof General puts them in its
 COQ PROG (ARGS) submenu.")

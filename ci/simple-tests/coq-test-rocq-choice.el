@@ -25,6 +25,7 @@
 (defvar coq-prog-name)
 (defvar coq-use-project-file)
 (defvar coq-prog--candidates)
+(defvar coq-prog--path-progs)
 (defvar coq-prog--designated)
 (defvar coq-prog--versions)
 (defvar coq-prog--project-progs)
@@ -39,6 +40,7 @@ In BODY, `dir' is bound to the directory, removed at the end."
   (declare (indent 0) (debug t))
   `(let ((dir (file-name-as-directory (make-temp-file "rocq-choice" t)))
          (coq-prog--candidates nil)
+         (coq-prog--path-progs nil)
          (coq-prog--designated nil)
          (coq-prog--versions (make-hash-table :test #'equal))
          (coq-prog--project-progs (make-hash-table :test #'equal))
@@ -131,6 +133,56 @@ Each executable once, even through a link."
         (coq-test-rocq-choice-program
          (expand-file-name "rocq-9.3/bin/rocq" root))
         (should (= (length (coq-prog-candidates)) 3))))))
+
+(defun coq-test-rocq-choice-script (file script)
+  "Make the shell script FILE running SCRIPT.  Return FILE."
+  (make-directory (file-name-directory file) t)
+  (with-temp-file file
+    (insert "#!/bin/sh\n" script "\n"))
+  (set-file-modes file #o755)
+  file)
+
+(ert-deftest coq-test-rocq-choice-buffer-path ()
+  "The Rocq of `exec-path' is the one of the buffer.
+`exec-path' may be buffer-local, set by envrc for instance."
+  (coq-test-rocq-choice
+    (let* ((rocq-a (coq-test-rocq-choice-program
+                    (expand-file-name "a/bin/rocq" dir)))
+           (rocq-b (coq-test-rocq-choice-program
+                    (expand-file-name "b/bin/rocq" dir)))
+           (exec-path nil)
+           (in-buffer
+            (lambda (rocq)
+              (with-temp-buffer
+                (setq-local exec-path (list (file-name-directory rocq)))
+                (coq-prog-candidates)))))
+      (cl-letf (((symbol-function 'coq-prog--opam) #'ignore))
+        (should (equal (funcall in-buffer rocq-a)
+                       `(("rocq (exec-path)" . ,rocq-a))))
+        (should (equal (funcall in-buffer rocq-b)
+                       `(("rocq (exec-path)" . ,rocq-b))))
+        (should (equal (funcall in-buffer rocq-a)
+                       `(("rocq (exec-path)" . ,rocq-a))))
+        (should-not (coq-prog-candidates))))))
+
+(ert-deftest coq-test-rocq-choice-buffer-environment ()
+  "The programs run with the `exec-path' and `process-environment' of
+the buffer, which may be buffer-local, set by envrc for instance."
+  (coq-test-rocq-choice
+    (let ((bin (expand-file-name "bin/" dir))
+          (exec-path nil))
+      (coq-test-rocq-choice-script (expand-file-name "opam" bin)
+                                   "echo \"switch-of-$COQ_TEST_PROJECT\"")
+      (with-temp-buffer
+        (setq-local exec-path (list bin))
+        (setq-local process-environment
+                    (cons "COQ_TEST_PROJECT=a" process-environment))
+        (should (equal (coq-prog-process-lines "opam") '("switch-of-a")))
+        (should (equal (coq-prog--opam "switch" "list" "--short")
+                       '("switch-of-a"))))
+      ;; not found with the global `exec-path'
+      (should-not (coq-prog-process-lines "opam"))
+      (should-not (coq-prog--opam "switch" "list" "--short")))))
 
 (ert-deftest coq-test-rocq-choice-version ()
   "The version of a Rocq is the one printed by the rocq next to it."

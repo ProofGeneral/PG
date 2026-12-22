@@ -63,8 +63,11 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
     Its entry "Save for the Project (personal)" (command
     `coq-save-rocq') keeps it for the next sessions in the personal
     file .dir-locals-2.el of the project, not to be versioned.  For
-    a remote file (TRAMP), the installations are those of its host.  See
-    "Choosing Rocq" in the manual.
+    a remote file (TRAMP), the installations are those of its host.
+    The menu looks for and runs the programs (opam, Rocq) with the
+    `exec-path' and `process-environment' of the buffer, which may be
+    buffer-local (envrc, direnv): the Rocq of the PATH is the one of
+    the file.  See "Choosing Rocq" in the manual.
 *** The menu entry Coq -> COQ PROG (ARGS) -> "Set Coq Prog
     *persistently*" is replaced by "Set Coq Args for this File"
     (command `coq-ask-insert-coq-args'): it asks the load path and the
@@ -73,6 +76,32 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
     since file variables are versioned with the file.  For a file with
     a project file (_CoqProject), it offers to open it instead.
     `coq-ask-insert-coq-prog-name' is obsolete.
+*** New command `coq-create-project-file' (menu Coq -> COQ PROG (ARGS)
+    or Auto Compilation -> Create Project File) creating a _CoqProject
+    in the root of the repository of the file, or in its directory,
+    with "-R . NAME", NAME being asked (possibly empty: -R . "").  In
+    a repository without _CoqProject, the message about the missing
+    project file suggests it.  Proof General reads the new file in the
+    buffers of the project, and kills Rocq if it runs one of them.
+    The new file is shown in another window, in Conf Space mode set
+    by its first line; its comments explain its syntax, and that it is
+    read when a .v file is opened: after a change, reopen the .v files
+    and restart Rocq.
+*** New command `coq-clean-compiled-files' (menu Coq -> Auto
+    Compilation -> Clean Compiled Files): "make clean" if a makefile
+    is in the root of the project, otherwise deleting the .vo, .vos,
+    .vok, .vio, .glob and .aux files next to a .v file of the
+    project, after confirmation.  When Rocq refuses a compiled file
+    (another version of Rocq or of OCaml, another logical name), a
+    message suggests it.
+*** In a project file, the options -byte and -opt of rocq makefile are
+    no longer passed to Rocq, which refuses them; the form "-I DIR -as
+    PATH" of Coq 8.4 gives a message instead of being silently
+    ignored; a project file that cannot be read (unterminated string)
+    gives a message, not an error.
+*** The menu entry Coq -> COQ PROG (ARGS) -> Compile (`coq-Compile',
+    "make FILE.vo") is removed: use the automatic compilation or M-x
+    compile.
 *** The failed command and the location of the error in the script
     have their own faces: `coq-error-sentence-face', which inherits
     from `next-error', instead of `proof-boring-face', and
@@ -112,8 +141,8 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
 *** The toggle commands of the user options of Proof General
     (`proof-three-window-toggle', `proof-electric-terminator-toggle'…),
     of `coq-show-proof-stepwise' and of `coq-auto-adapt-printing-width'
-    (new `coq-auto-adapt-printing-width-toggle'), and `coq-Compile', are
-    defined without the proof shell, for all Coq backends.
+    (new `coq-auto-adapt-printing-width-toggle') are defined without
+    the proof shell, for all Coq backends.
 *** The menus of the queries, of the printing options, of the
     abbreviations and of the project file are shared by all Coq
     backends: `coq-queries-menu-entries', `coq-other-queries-menu',
