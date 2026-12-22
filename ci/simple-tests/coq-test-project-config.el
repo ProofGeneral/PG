@@ -23,7 +23,25 @@
   `(let ((default-directory
           (file-name-as-directory (make-temp-file "coq-project-config" t))))
      (unwind-protect (progn ,@body)
+       (dolist (buffer (buffer-list))
+         (when (and (buffer-file-name buffer)
+                    (file-in-directory-p (buffer-file-name buffer)
+                                         default-directory))
+           (with-current-buffer buffer (set-buffer-modified-p nil))
+           (kill-buffer buffer)))
        (delete-directory default-directory t))))
+
+(defun coq-test-project-config-created (line)
+  "Check the _CoqProject just created: comments, then LINE.
+It is shown in a buffer, and it parses as without the comments."
+  (let ((contents (with-temp-buffer
+                    (insert-file-contents "_CoqProject")
+                    (buffer-string))))
+    (should (equal contents (concat coq-project--file-header line)))
+    (should (find-buffer-visiting (expand-file-name "_CoqProject")))
+    (should (equal (coq--read-options-from-project-file contents)
+                   (coq--read-options-from-project-file line)))
+    contents))
 
 (defun coq-test-project-config-touch (&rest files)
   "Create the empty FILES, and their directories."
@@ -61,13 +79,10 @@
         (setq buffer-file-name nil))
       (should (null answers))
       (should (equal created (list (expand-file-name "_CoqProject"))))
-      (should (equal (with-temp-buffer
-                       (insert-file-contents "_CoqProject")
-                       (buffer-string))
-                     "-R . Good.Name\n"))
       ;; It parses as expected.
       (should (equal (coq--extract-load-path
-                      (coq--read-options-from-project-file "-R . Good.Name\n")
+                      (coq--read-options-from-project-file
+                       (coq-test-project-config-created "-R . Good.Name\n"))
                       default-directory)
                      (list (list 'rec (expand-file-name ".") "Good.Name")))))))
 
@@ -81,12 +96,9 @@
                    (lambda (_prompt initial &rest _) initial)))
           (coq-create-project-file))
         (setq buffer-file-name nil))
-      (should (equal (with-temp-buffer
-                       (insert-file-contents "_CoqProject")
-                       (buffer-string))
-                     (format "-R . %s\n"
-                             (coq-project--default-logical-name
-                              default-directory)))))))
+      (coq-test-project-config-created
+       (format "-R . %s\n"
+               (coq-project--default-logical-name default-directory))))))
 
 (ert-deftest coq-project-create-file-empty-name ()
   "The empty name gives -R . \"\"."
@@ -97,12 +109,9 @@
         (cl-letf (((symbol-function 'read-string) (lambda (&rest _) " ")))
           (coq-create-project-file))
         (setq buffer-file-name nil))
-      (should (equal (with-temp-buffer
-                       (insert-file-contents "_CoqProject")
-                       (buffer-string))
-                     "-R . \"\"\n"))
       (should (equal (coq--extract-load-path
-                      (coq--read-options-from-project-file "-R . \"\"\n")
+                      (coq--read-options-from-project-file
+                       (coq-test-project-config-created "-R . \"\"\n"))
                       default-directory)
                      (list (list 'rec (expand-file-name ".") "")))))))
 

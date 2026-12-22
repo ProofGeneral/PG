@@ -79,10 +79,13 @@ the Git ChangeLog, the GitHub repo https://github.com/ProofGeneral/PG
 *** New command `coq-create-project-file' (menu Coq -> COQ PROG (ARGS)
     or Auto Compilation -> Create Project File) creating a _CoqProject
     in the root of the repository of the file, or in its directory,
-    with "-R . NAME", NAME being asked (possibly empty: -R . "").  In a repository without
-    _CoqProject, the message about the missing project file suggests
-    it.  Proof General reads the new file in the buffers of the
-    project, and kills Rocq if it runs one of them.
+    with "-R . NAME", NAME being asked (possibly empty: -R . "").  In
+    a repository without _CoqProject, the message about the missing
+    project file suggests it.  Proof General reads the new file in the
+    buffers of the project, and kills Rocq if it runs one of them.
+    The new file is shown in another window; its comments explain its
+    syntax, and that it is read when a .v file is opened: after a
+    change, reopen the .v files and restart Rocq.
 *** New command `coq-clean-compiled-files' (menu Coq -> Auto
     Compilation -> Clean Compiled Files): "make clean" if a makefile
     is in the root of the project, otherwise deleting the .vo, .vos,

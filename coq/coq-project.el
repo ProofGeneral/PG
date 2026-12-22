@@ -600,6 +600,14 @@ Logical name (empty for none): "
                                answer)))))
     name))
 
+(defconst coq-project--file-header
+  "# Rocq project file.  \"-R DIR NAME\": the file DIR/X/Y.v is the module
+# NAME.X.Y (DIR relative to this file); \"-arg OPTION\": option of Rocq.
+# Read when a .v file is opened: after a change, reopen the .v files
+# and restart Rocq.  See \"_CoqProject\" in the Rocq reference manual.
+"
+  "Comments at the start of a project file made by `coq-create-project-file'.")
+
 (defun coq-create-project-file ()
   "Create a project file (_CoqProject) for the files of the current one.
 In the root of the repository of the file, or else in its directory.
@@ -608,8 +616,11 @@ with \"-R . NAME\": the file DIR/FILE.v of the root is the module
 NAME.DIR.FILE, and Require finds the files of the project.  With the
 empty name, \"-R . \"\"\", it is the module DIR.FILE.  Add the
 options of Rocq of the project to the project file, with -arg, see the
-Rocq reference manual.  If a project file already exists, offer to open
-it instead.  The files compiled before have other logical names, see
+Rocq reference manual.  The new file, which explains this in comments,
+is shown in another window; Proof General and Rocq read it when a .v
+file is opened, so after a change reopen the .v files and restart Rocq.
+If a project file already exists, offer to open it instead.  The files
+compiled before have other logical names, see
 `coq-clean-compiled-files'."
   (interactive)
   (let ((existing (let ((coq-use-project-file t)) (coq-project-file))))
@@ -625,8 +636,10 @@ it instead.  The files compiled before have other logical names, see
              (name (coq-project--read-logical-name root))
              (file (expand-file-name "_CoqProject" root)))
         (with-temp-file file
-          (insert "-R . " (if (string-empty-p name) "\"\"" name) "\n"))
+          (insert coq-project--file-header
+                  "-R . " (if (string-empty-p name) "\"\"" name) "\n"))
         (run-hook-with-args 'coq-project-file-created-hook file)
+        (display-buffer (find-file-noselect file))
         (message "Coq: %s created.  Files compiled before have other \
 logical names: M-x coq-clean-compiled-files"
                  (abbreviate-file-name file))))))
